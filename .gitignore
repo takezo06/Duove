@@ -8,3 +8,6 @@ graphify-out/
 
 # VibeWise learning notes: personal, never committed
 .vibe-wise/
+
+# Reference APKs (large, third-party)
+flo-apk/
