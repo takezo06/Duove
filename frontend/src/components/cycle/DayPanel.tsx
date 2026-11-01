@@ -61,6 +61,7 @@ export function DayPanel({ day, todayIso, model, periods, log, logsReady, logsEr
   const badge =
     info?.period === 'logged' ? <Badge tone="neutral">Period day {info.day}</Badge>
     : info?.period === 'predicted' ? <Badge tone="neutral">Predicted period</Badge>
+    : info?.period === 'possible' ? <Badge tone="neutral">Period possible</Badge>
     : info?.ovulation ? <Badge tone="neutral">Ovulation</Badge>
     : info?.phase === 'fertile' ? <Badge tone="neutral">Fertile</Badge>
     : undefined;

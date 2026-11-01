@@ -2,7 +2,7 @@
 // pack or a schedule, what's due, and the dates worth keeping in mind.
 // The contraception function keeps its own copy of the id lists (scripts/contraception.check.ts compares them).
 // Verify changes with `node scripts/contraception.check.ts` (from frontend/).
-import { addDays, daysBetween, isoDay, parseDay } from './cycle.ts';
+import { addDays, daysBetween, isoDay, parseDay, type Hormonal } from './cycle.ts';
 import { plural } from './plural.ts';
 
 export const METHOD_IDS = [
@@ -214,6 +214,19 @@ export const EC: { id: EcKind; label: string; hours: number }[] = [
   { id: 'copper_iud', label: 'Copper IUD fitted', hours: 120 },
 ];
 export const isHormonal = (m: MethodId) => ['pill_combined', 'pill_progestin', 'patch', 'ring_monthly', 'ring_yearly', 'shot', 'implant', 'iud_hormonal'].includes(m);
+
+// How a method shapes the cycle tracker (cycleModel's `hormonal`), null without a hormonal method in use today.
+// Combined pills with a break, the patch and the rings bring a bleed in the break week; everything else
+// hormonal (mini pill, no-break packs, shot, implant, hormonal IUD) makes bleeding too irregular to predict.
+export function hormonalOf(m: Method | null | undefined, todayIso: string): Hormonal | null {
+  if (!m || m.ended_on || !isHormonal(m.method) || m.started_on > todayIso) return null;
+  if (m.method === 'pill_combined') {
+    const pack = packInfo(m.details.pack);
+    return { breaks: pack.brk ? { from: m.started_on, every: pack.active + pack.brk, days: pack.brk } : null };
+  }
+  if (m.method === 'patch' || m.method === 'ring_monthly' || m.method === 'ring_yearly') return { breaks: { from: m.started_on, every: 28, days: 7 } };
+  return { breaks: null };
+}
 
 // Calendar helpers on 'YYYY-MM-DD'
 export function addMonths(day: string, n: number) {

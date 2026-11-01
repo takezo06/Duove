@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Activity, CalendarClock, HeartPulse, History, Lightbulb, Repeat } from 'lucide-react';
 import { Badge, CardHeader, InlineBar, Stat, focusRing, iconClass, inset, surface } from '../Card';
 import { plural } from '../../lib/plural';
@@ -9,26 +10,35 @@ import { dayRange, labelOf, phaseColors, shortDay } from './constants';
 const countdown = (days: number) =>
   days <= 0 ? <Badge tone="rose">{days === 0 ? 'Today' : 'Now'}</Badge> : <Badge tone={days <= 7 ? 'rose' : 'neutral'}>in {plural(days, 'day')}</Badge>;
 
+// The next period's card: a day and the window around it, "any day" once that day has passed, late after the window
+function nextPeriod(s: CycleSummary): { value: string; sub: string; badge: ReactNode } {
+  if (s.nextStart === null || s.daysUntil === null)
+    return { value: 'Not predicted', sub: 'Bleeding is often irregular on this birth control', badge: null };
+  if (s.late) return { value: 'Late', sub: `Expected ${shortDay(s.nextStart)}`, badge: <Badge tone="rose">{plural(-s.daysUntil, 'day')} late</Badge> };
+  if (s.due && s.daysUntil < 0) return { value: 'Any day', sub: `Expected ${shortDay(s.nextStart)}`, badge: <Badge tone="rose">Now</Badge> };
+  return {
+    value: shortDay(s.nextStart),
+    sub: s.method === 'breaks' ? `In the break week, about ${plural(s.bleed, 'day')}` : `Could be ${dayRange(s.earliest!, s.latest!)}`,
+    badge: countdown(s.daysUntil),
+  };
+}
+
 export function CycleStats({ s, todayIso }: { s: CycleSummary; todayIso: string }) {
   const card = `${surface} p-6 text-center`;
+  const next = nextPeriod(s);
   return (
     <div className="grid md:grid-cols-3 gap-4 md:gap-6">
       <section className={card}>
-        <Stat
-          icon={<CalendarClock className={iconClass} aria-hidden />}
-          label="Next period"
-          value={s.late ? 'Late' : shortDay(s.nextStart)}
-          sub={s.late ? `Expected ${shortDay(s.nextStart)}` : `Lasts about ${plural(s.bleed, 'day')}`}
-        >
-          <div className="mt-4">{s.late ? <Badge tone="rose">{plural(-s.daysUntil, 'day')} late</Badge> : countdown(s.daysUntil)}</div>
+        <Stat icon={<CalendarClock className={iconClass} aria-hidden />} label="Next period" value={next.value} sub={next.sub}>
+          {next.badge && <div className="mt-4">{next.badge}</div>}
         </Stat>
       </section>
       <section className={card}>
         <Stat
           icon={<HeartPulse className={iconClass} aria-hidden />}
           label="Fertile window"
-          value={s.fertile ? dayRange(s.fertile.start, s.fertile.end) : 'Paused'}
-          sub={s.fertile ? `Ovulation around ${shortDay(s.fertile.ovulation)}` : 'Until the late period is logged'}
+          value={s.fertile ? dayRange(s.fertile.start, s.fertile.end) : s.method ? 'Not predicted' : 'Paused'}
+          sub={s.fertile ? `Ovulation around ${shortDay(s.fertile.ovulation)}` : s.method ? 'Hormonal birth control changes ovulation' : 'Until the late period is logged'}
         >
           {s.fertile && (
             <div className="mt-4">{todayIso >= s.fertile.start ? <Badge tone="rose">Now</Badge> : countdown(daysBetween(todayIso, s.fertile.start))}</div>
@@ -40,10 +50,10 @@ export function CycleStats({ s, todayIso }: { s: CycleSummary; todayIso: string 
           icon={<Repeat className={iconClass} aria-hidden />}
           label="Cycle length"
           value={plural(s.length, 'day')}
-          sub={s.basedOn ? `Average of the last ${plural(s.basedOn, 'cycle')}` : 'A typical length until two periods are logged'}
+          sub={s.source === 'method' ? 'Set by the birth control schedule' : s.basedOn ? `Average of the last ${plural(s.basedOn, 'cycle')}` : 'A typical length until two periods are logged'}
         >
           <div className="mt-4">
-            <Badge tone="neutral">{s.basedOn ? 'Your average' : 'Typical'}</Badge>
+            <Badge tone="neutral">{s.source === 'method' ? 'Birth control' : s.basedOn ? 'Your average' : 'Typical'}</Badge>
           </div>
         </Stat>
       </section>
@@ -56,9 +66,8 @@ export function PastCycles({ model, mine, name, onPick }: { model: CycleModel; m
   const rows = model.history.slice(0, 7);
   const day = model.summary?.day ?? 0;
   const longest = Math.max(...rows.map((r) => r.length ?? day), 1);
-  // A gap outside 21-45 days is most likely a missed log (as in lib/cycle.ts), so it doesn't count as variation
-  const gap = (len: number | null) => len !== null && (len < 21 || len > 45);
-  const done = rows.filter((r) => r.length !== null && !gap(r.length)).map((r) => r.length!);
+  // A gap from a missed log isn't counted (lib/cycle.ts), so it doesn't count as variation either
+  const done = rows.filter((r) => r.length !== null && r.counted).map((r) => r.length!);
   const spread = done.length >= 3 ? Math.max(...done) - Math.min(...done) : 0;
   const longBleed = rows.some((r) => (r.bleed ?? 0) > 7);
 
@@ -80,7 +89,7 @@ export function PastCycles({ model, mine, name, onPick }: { model: CycleModel; m
                   <span className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="text-white font-medium">{shortDay(r.start)}</span>
                     <span className="text-neutral-400 tabular-nums">
-                      {r.length ? (gap(r.length) ? `${plural(r.length, 'day')}, a period may be missing` : plural(r.length, 'day')) : `Now, day ${day}`}
+                      {r.length ? (r.counted ? plural(r.length, 'day') : `${plural(r.length, 'day')}, not counted: a period may be missing`) : `Now, day ${day}`}
                       {r.bleed !== null && ` · period ${plural(r.bleed, 'day')}`}
                     </span>
                   </span>

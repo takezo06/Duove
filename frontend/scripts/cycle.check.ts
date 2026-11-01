@@ -1,6 +1,7 @@
 // Run: node scripts/cycle.check.ts
 import assert from 'node:assert/strict';
-import { addDays, cycleModel, daysBetween, isoDay, showsCycle } from '../src/lib/cycle.ts';
+import { addDays, cycleModel, daysBetween, isoDay, showsCycle, spreadOf } from '../src/lib/cycle.ts';
+import { hormonalOf, type Method } from '../src/lib/contraception.ts';
 
 const p = (id: string, start_date: string, end_date: string | null = null) => ({ id, start_date, end_date });
 
@@ -34,11 +35,21 @@ assert.equal(s.openPeriod, null);
 assert.deepEqual(m.day('2026-09-23'), { day: 3, phase: 'menstrual', ovulation: false, period: 'logged' });
 assert.deepEqual(m.day('2026-10-18'), { day: 1, phase: 'menstrual', ovulation: false, period: 'predicted' });
 assert.deepEqual(m.day('2026-10-22'), { day: 5, phase: 'menstrual', ovulation: false, period: 'predicted' });
-assert.deepEqual(m.day('2026-10-23'), { day: 6, phase: 'follicular', ovulation: false, period: null });
+// The window either side of the likely start: 2 days with one cycle to go on
+assert.equal(s.earliest, '2026-10-16'); assert.equal(s.latest, '2026-10-20'); assert.equal(s.due, false);
+assert.equal(s.source, 'history'); assert.equal(s.method, null);
+assert.equal(m.day('2026-10-16')!.period, null); // before today: no predictions in the past
+assert.deepEqual(m.day('2026-10-17'), { day: 27, phase: 'luteal', ovulation: false, period: 'possible' }); // could come early
+assert.deepEqual(m.day('2026-10-23'), { day: 6, phase: 'follicular', ovulation: false, period: 'possible' }); // or late
+assert.equal(m.day('2026-10-24')!.period, 'possible');
 assert.deepEqual(m.day('2026-10-25'), { day: 8, phase: 'fertile', ovulation: false, period: null });
 assert.deepEqual(m.day('2026-10-30'), { day: 13, phase: 'fertile', ovulation: true, period: null });
 assert.deepEqual(m.day('2026-10-31'), { day: 14, phase: 'luteal', ovulation: false, period: null });
 assert.deepEqual(m.day('2026-11-14'), { day: 1, phase: 'menstrual', ovulation: false, period: 'predicted' }); // two cycles ahead
+assert.equal(m.day('2026-11-12')!.period, 'possible');
+// Three cycles ahead and no further: the fourth has no predictions
+assert.deepEqual(m.day('2027-01-06'), { day: 27, phase: 'luteal', ovulation: false, period: null });
+assert.deepEqual(m.day('2027-01-07'), { day: 1, phase: null, ovulation: false, period: null });
 assert.equal(m.day('2026-08-24'), null);
 // A past cycle uses its own length (27), not a projection from today
 assert.equal(m.day('2026-09-06')!.ovulation, true);
@@ -52,9 +63,21 @@ assert.equal(s.phase, 'fertile');
 // Predicted start day: due today, not late
 m = cycleModel(two, '2026-10-18');
 s = m.summary!;
-assert.equal(s.daysUntil, 0); assert.equal(s.late, false);
+assert.equal(s.daysUntil, 0); assert.equal(s.late, false); assert.equal(s.due, true);
 assert.deepEqual(m.day('2026-10-18'), { day: 28, phase: null, ovulation: false, period: 'predicted' }); // same count as the header
 assert.deepEqual(m.day('2026-10-19'), { day: 2, phase: 'menstrual', ovulation: false, period: 'predicted' });
+
+// Past the likely day but inside the window: not late, it could start any day, predictions move to today
+m = cycleModel(two, '2026-10-19');
+s = m.summary!;
+assert.equal(s.daysUntil, -1); assert.equal(s.late, false); assert.equal(s.due, true);
+assert.deepEqual(m.day('2026-10-18'), { day: 28, phase: null, ovulation: false, period: null }); // yesterday: nothing logged
+assert.deepEqual(m.day('2026-10-19'), { day: 29, phase: null, ovulation: false, period: 'predicted' });
+assert.deepEqual(m.day('2026-10-20'), { day: 2, phase: 'menstrual', ovulation: false, period: 'predicted' });
+assert.deepEqual(s.fertile, { start: '2026-10-26', end: '2026-10-31', ovulation: '2026-10-31' });
+// The last day of the window is still not late; the day after is
+assert.equal(cycleModel(two, '2026-10-20').summary!.late, false);
+assert.equal(cycleModel(two, '2026-10-21').summary!.late, true);
 
 // One open period: defaults, and it can be ended
 m = cycleModel([p('a', '2026-10-10')], '2026-10-17');
@@ -74,7 +97,7 @@ m = cycleModel([p('a', '2026-10-17')], '2026-10-17');
 assert.equal(m.day('2026-10-17')!.period, 'logged');
 assert.equal(m.day('2026-10-18')!.period, 'predicted');
 
-// Late: no predictions past the expected start, days counted on
+// Late (past the window): days counted on, and only the period itself shows, from today, as possible
 const late = [p('a', '2026-08-04', '2026-08-08'), p('b', '2026-09-01', '2026-09-05')];
 m = cycleModel(late, '2026-10-17');
 s = m.summary!;
@@ -82,7 +105,9 @@ assert.equal(s.nextStart, '2026-09-29'); assert.equal(s.daysUntil, -18);
 assert.equal(s.late, true); assert.equal(s.stale, false);
 assert.equal(s.day, 47); assert.equal(s.phase, null); assert.equal(s.fertile, null);
 assert.deepEqual(m.day('2026-10-05'), { day: 35, phase: null, ovulation: false, period: null });
-assert.deepEqual(m.day('2026-10-20'), { day: 50, phase: null, ovulation: false, period: null });
+assert.deepEqual(m.day('2026-10-17'), { day: 47, phase: null, ovulation: false, period: 'possible' });
+assert.deepEqual(m.day('2026-10-20'), { day: 50, phase: null, ovulation: false, period: 'possible' });
+assert.deepEqual(m.day('2026-10-22'), { day: 52, phase: null, ovulation: false, period: null });
 // A whole cycle overdue reads as stale
 assert.equal(cycleModel(late, '2026-12-20').summary!.stale, true);
 
@@ -99,6 +124,12 @@ const many = ['2025-11-01', '2025-12-15', '2026-01-10', '2026-02-05', '2026-03-0
   .map((d, i) => p(`m${i}`, d, addDays(d, i === 7 ? 11 : 3))); // last one 12 days: ignored
 s = cycleModel(many, '2026-05-22').summary!;
 assert.equal(s.length, 26); assert.equal(s.basedOn, 6); assert.equal(s.bleed, 4);
+// Six cycles of the same length: the narrowest window, one day either side
+assert.equal(s.earliest, '2026-06-14'); assert.equal(s.latest, '2026-06-16');
+assert.equal(spreadOf([26, 27]), 2); // too few to tell
+assert.equal(spreadOf([26, 26, 26]), 1);
+assert.equal(spreadOf([26, 29, 30]), 2);
+assert.equal(spreadOf([22, 40, 30]), 4); // capped
 // Futures don't count
 s = cycleModel([...two, p('f', '2026-10-30')], '2026-10-17').summary!;
 assert.equal(s.start, '2026-09-21');
@@ -130,9 +161,62 @@ assert.deepEqual(m.actions('2026-10-24'), { start: 'new' });
 
 // Past cycles, newest first
 assert.deepEqual(cycleModel(two, '2026-10-17').history, [
-  { start: '2026-09-21', length: null, bleed: 5 },
-  { start: '2026-08-25', length: 27, bleed: 5 },
+  { start: '2026-09-21', length: null, bleed: 5, counted: true },
+  { start: '2026-08-25', length: 27, bleed: 5, counted: true },
 ]);
+
+// A gap from a missed log isn't counted
+assert.deepEqual(cycleModel(gap, '2026-06-10').history.map((h) => h.counted), [true, true, false]);
+
+// Birth control. hormonalOf turns a method into what cycleModel needs
+const method = (over: Partial<Method>): Method =>
+  ({ id: 'x', method: 'pill_combined', details: { pack: '21_7' }, started_on: '2026-09-01', ended_on: null, shared: false, ...over });
+assert.deepEqual(hormonalOf(method({}), '2026-10-17'), { breaks: { from: '2026-09-01', every: 28, days: 7 } });
+assert.deepEqual(hormonalOf(method({ details: { pack: '84_7' } }), '2026-10-17'), { breaks: { from: '2026-09-01', every: 91, days: 7 } });
+assert.deepEqual(hormonalOf(method({ details: { pack: '28' } }), '2026-10-17'), { breaks: null }); // no break, no bleed to place
+assert.deepEqual(hormonalOf(method({ method: 'ring_monthly', details: {} }), '2026-10-17'), { breaks: { from: '2026-09-01', every: 28, days: 7 } });
+assert.deepEqual(hormonalOf(method({ method: 'iud_hormonal', details: {} }), '2026-10-17'), { breaks: null });
+assert.equal(hormonalOf(method({ method: 'iud_copper', details: {} }), '2026-10-17'), null); // no hormones: a natural cycle
+assert.equal(hormonalOf(method({ ended_on: '2026-10-01' }), '2026-10-17'), null);
+assert.equal(hormonalOf(method({ started_on: '2026-10-20' }), '2026-10-17'), null); // not started yet
+assert.equal(hormonalOf(null, '2026-10-17'), null);
+
+// A 21+7 pack from 1 Sep: the bleed comes in the break week (20 to 26 Oct), no fertile days or ovulation
+m = cycleModel(two, '2026-10-17', hormonalOf(method({}), '2026-10-17'));
+s = m.summary!;
+assert.equal(s.nextStart, '2026-10-20'); assert.equal(s.earliest, '2026-10-20'); assert.equal(s.latest, '2026-10-20');
+assert.equal(s.length, 28); assert.equal(s.bleed, 7); assert.equal(s.source, 'method'); assert.equal(s.method, 'breaks');
+assert.equal(s.fertile, null); assert.equal(s.layout, null); assert.equal(s.phase, null); assert.equal(s.late, false);
+assert.deepEqual(m.day('2026-10-19'), { day: 29, phase: null, ovulation: false, period: null });
+assert.deepEqual(m.day('2026-10-20'), { day: 30, phase: 'menstrual', ovulation: false, period: 'predicted' });
+assert.equal(m.day('2026-10-26')!.period, 'predicted');
+assert.equal(m.day('2026-10-27')!.period, null);
+assert.deepEqual(m.day('2026-09-23'), { day: 3, phase: 'menstrual', ovulation: false, period: 'logged' }); // logged stays
+assert.equal(m.day('2026-09-28')!.phase, null); // no follicular or fertile phase on the pill
+assert.equal(m.day('2026-12-15')!.period, 'predicted'); // third break
+assert.equal(m.day('2027-01-12')!.period, null); // fourth: too far
+// In the break, not logged yet: due; once its bleed is logged, the next break is next
+s = cycleModel(two, '2026-10-21', hormonalOf(method({}), '2026-10-21')).summary!;
+assert.equal(s.nextStart, '2026-10-20'); assert.equal(s.due, true); assert.equal(s.late, false);
+s = cycleModel([...two, p('w', '2026-10-21')], '2026-10-22', hormonalOf(method({}), '2026-10-22')).summary!;
+assert.equal(s.nextStart, '2026-11-17');
+// A missed break bleed is never "late"
+assert.equal(cycleModel(two, '2026-11-05', hormonalOf(method({}), '2026-11-05')).summary!.late, false);
+// 84+7 extended pack: a 91-day cycle, as Flo does
+s = cycleModel(two, '2026-10-17', hormonalOf(method({ details: { pack: '84_7' } }), '2026-10-17')).summary!;
+assert.equal(s.length, 91); assert.equal(s.nextStart, '2026-11-24');
+
+// Hormonal IUD (or mini pill, shot, implant): logged periods only, nothing predicted
+m = cycleModel(two, '2026-10-17', hormonalOf(method({ method: 'iud_hormonal', details: {} }), '2026-10-17'));
+s = m.summary!;
+assert.equal(s.method, 'irregular'); assert.equal(s.nextStart, null); assert.equal(s.daysUntil, null);
+assert.equal(s.fertile, null); assert.equal(s.late, false); assert.equal(s.stale, false); assert.equal(s.due, false);
+assert.equal(m.day('2026-10-18')!.period, null);
+assert.equal(m.day('2026-10-30')!.ovulation, false);
+assert.deepEqual(m.day('2026-09-23'), { day: 3, phase: 'menstrual', ovulation: false, period: 'logged' });
+// Months later it still doesn't call anything late or stale
+s = cycleModel(two, '2027-02-01', hormonalOf(method({ method: 'iud_hormonal', details: {} }), '2027-02-01')).summary!;
+assert.equal(s.late, false); assert.equal(s.stale, false);
 
 // Whose cycle shows: anyone who said yes; without an answer, only with 2 or more logged periods
 assert.equal(showsCycle(true, 0), true);

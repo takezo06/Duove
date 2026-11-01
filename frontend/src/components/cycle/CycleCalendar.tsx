@@ -46,6 +46,8 @@ export function CycleCalendar({ month, setMonth, selected, onSelect, model, logs
     go(target);
   };
   const tabbable = selected.slice(0, 7) === month ? selected : first;
+  // On birth control there are no fertile days to mark, and a pack's schedule leaves no possible days
+  const natural = !model.summary?.method;
 
   return (
     <section
@@ -98,6 +100,7 @@ export function CycleCalendar({ month, setMonth, selected, onSelect, model, logs
             isToday && 'today',
             info?.period === 'logged' && 'period',
             info?.period === 'predicted' && 'predicted period',
+            info?.period === 'possible' && 'period possible',
             info?.ovulation ? 'predicted ovulation' : info?.phase === 'fertile' && 'fertile window',
             logged && 'logged',
           ].filter(Boolean).join(', ');
@@ -116,6 +119,8 @@ export function CycleCalendar({ month, setMonth, selected, onSelect, model, logs
                   ? 'bg-red-500/20 border-red-500/40 text-red-100'
                   : info?.period === 'predicted'
                     ? 'border-red-500/50 text-red-200'
+                    : info?.period === 'possible'
+                      ? 'border-red-500/25 text-neutral-200'
                     : info?.ovulation
                       ? 'border-rose-300/60 text-white'
                       : isToday
@@ -136,18 +141,28 @@ export function CycleCalendar({ month, setMonth, selected, onSelect, model, logs
           <span aria-hidden className="w-3.5 h-3.5 rounded-full bg-red-500/20 border border-red-500/40" />
           Period
         </li>
-        <li className="flex items-center gap-1.5">
-          <span aria-hidden className="w-3.5 h-3.5 rounded-full border border-red-500/50" />
-          Predicted period
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-rose-300" />
-          Fertile
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span aria-hidden className="w-3.5 h-3.5 rounded-full border border-rose-300/60" />
-          Ovulation
-        </li>
+        {model.summary?.method !== 'irregular' && (
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden className="w-3.5 h-3.5 rounded-full border border-red-500/50" />
+            Predicted period
+          </li>
+        )}
+        {natural && (
+          <>
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden className="w-3.5 h-3.5 rounded-full border border-red-500/25" />
+              Possible
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-rose-300" />
+              Fertile
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden className="w-3.5 h-3.5 rounded-full border border-rose-300/60" />
+              Ovulation
+            </li>
+          </>
+        )}
         <li className="flex items-center gap-1.5">
           <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-neutral-300" />
           Logged

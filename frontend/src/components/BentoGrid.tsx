@@ -159,10 +159,11 @@ export function BentoGrid() {
   const phase = cycle?.phase ? phaseColors[cycle.phase] : undefined;
   const cycleProgress = cycle ? Math.min(100, (cycle.cycleDay / cycle.length) * 100) : 0;
   const periodWord = cycle?.whose ? `${cycle.whose}'s period` : 'Period';
-  const cycleBadge = cycle === undefined ? badgeSkeleton : !cycle ? undefined : cycle.daysUntilPeriod < 0 ? (
-    <Badge tone="rose">{plural(-cycle.daysUntilPeriod, 'day')} late</Badge>
-  ) : cycle.daysUntilPeriod <= 3 ? (
-    <Badge tone="rose">{cycle.daysUntilPeriod === 0 ? 'Period today' : 'Period soon'}</Badge>
+  const until = cycle?.daysUntilPeriod ?? null;
+  const cycleBadge = cycle === undefined ? badgeSkeleton : !cycle ? undefined : until !== null && cycle.late ? (
+    <Badge tone="rose">{plural(-until, 'day')} late</Badge>
+  ) : until !== null && until <= 3 ? (
+    <Badge tone="rose">{until === 0 ? 'Period today' : until < 0 ? 'Period any day' : 'Period soon'}</Badge>
   ) : (
     <Badge tone="neutral">Day {cycle.cycleDay}</Badge>
   );
@@ -330,11 +331,15 @@ export function BentoGrid() {
               {phase ? `${phase.label} phase` : `Day ${cycle.cycleDay}`}
             </p>
             <p className="text-sm text-neutral-400 mt-1">
-              {cycle.daysUntilPeriod > 0
-                ? `${periodWord} in ${plural(cycle.daysUntilPeriod, 'day')}`
-                : cycle.daysUntilPeriod === 0
-                  ? `${periodWord} expected today`
-                  : `${periodWord} is ${plural(-cycle.daysUntilPeriod, 'day')} late`}
+              {until === null
+                ? 'Periods not predicted on this birth control'
+                : until > 0
+                  ? `${periodWord} in ${plural(until, 'day')}`
+                  : until === 0
+                    ? `${periodWord} expected today`
+                    : cycle.late
+                      ? `${periodWord} is ${plural(-until, 'day')} late`
+                      : `${periodWord} could start any day`}
             </p>
             <div
               className="mt-4 h-1.5 rounded-full bg-neutral-800 overflow-hidden"

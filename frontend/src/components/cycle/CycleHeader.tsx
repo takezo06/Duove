@@ -5,7 +5,7 @@ import { Chip, InlineBar, focusRing, primaryButton, secondaryButton, surface, te
 import { plural } from '../../lib/plural';
 import { parseDay, type CycleModel, type CycleSummary, type Phase } from '../../lib/cycle';
 import type { Who } from '../../hooks/useCycle';
-import { phaseColors, relativeDay, shortDay } from './constants';
+import { dayRange, phaseColors, relativeDay, shortDay } from './constants';
 import { useOffline } from '../../hooks/useOffline';
 import { useAction } from '../../hooks/useAction';
 
@@ -13,8 +13,8 @@ const aroundDay = (day: string) => parseDay(day).toLocaleDateString(undefined, {
 const value = (v: ReactNode) => <span className="text-white font-medium tabular-nums">{v}</span>;
 
 // The cycle on one line: each phase as a segment (the current one lit) and a marker on today
-function Track({ s }: { s: CycleSummary }) {
-  const { length, bleed, fertileStart, ovulation } = s.layout;
+function Track({ s, layout }: { s: CycleSummary; layout: NonNullable<CycleSummary['layout']> }) {
+  const { length, bleed, fertileStart, ovulation } = layout;
   const segments: [Phase, number, number][] = [
     ['menstrual', 1, bleed],
     ['follicular', bleed + 1, fertileStart - 1],
@@ -93,7 +93,8 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
   const { busy, run, spin, alert } = useAction();
   const s = model.summary;
   const mine = who === 'me';
-  const late = s && -s.daysUntil;
+  const late = s?.daysUntil != null ? -s.daysUntil : 0;
+  const breaks = s?.method === 'breaks';
   const today = model.day(todayIso);
   const acts = mine ? model.actions(todayIso) : {};
   const endable = s?.openPeriod && acts.end === s.openPeriod.id ? s.openPeriod : null;
@@ -103,10 +104,12 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
     : s.stale ? <>Last period started {value(shortDay(s.start))}</>
     : <>
         Day {value(s.day)} ·{' '}
-        {s.late ? <>Period {value(plural(late!, 'day'))} late</>
-          : s.daysUntil === 0 ? 'Period expected today'
+        {s.late ? <>Period {value(plural(late, 'day'))} late</>
           : today?.period === 'logged' ? `Period day ${today.day}`
-          : s.phase && `${phaseColors[s.phase].label} phase`}
+          : s.due ? (s.daysUntil === 0 ? 'Period expected today' : 'Period due any day')
+          : s.phase ? `${phaseColors[s.phase].label} phase`
+          : s.daysUntil !== null ? <>Period in {value(plural(s.daysUntil, 'day'))}</>
+          : 'On hormonal birth control'}
       </>;
 
   // What's going on today, said to whoever is looking
@@ -117,11 +120,19 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
       ? [`${whose} period started ${relativeDay(s.start, todayIso).toLowerCase()}.`, endable ? 'Tap below when it stops, or pick the day in the calendar.' : null]
       : s.stale
         ? mine ? ['Predictions are paused until you log your latest period.', 'Pick the day it started in the calendar, or tap below if it was today.'] : [`${partnerName} hasn't logged a period since ${shortDay(s.start)}.`, null]
+        : s.nextStart === null || s.daysUntil === null
+          ? [`${whose} birth control can make bleeding irregular, so Duove doesn't predict periods.`, mine ? 'Log bleeding when it comes and it shows up here.' : null]
         : s.late
-          ? [`${whose} period is ${plural(late!, 'day')} late.`, mine ? 'Log it when it starts and predictions pick up from there.' : null]
-          : s.daysUntil === 0
+          ? [`${whose} period is ${plural(late, 'day')} late.`, mine ? 'Log it when it starts and predictions pick up from there.' : null]
+        : breaks
+          ? s.due
+            ? [`${whose} break week has started, so a bleed is expected now.`, mine ? 'Log it when it starts.' : null]
+            : [`${whose} next bleed should come with the break week, around ${aroundDay(s.nextStart)}, in ${plural(s.daysUntil, 'day')}.`, null]
+        : s.due
+          ? s.daysUntil === 0
             ? [`${whose} period is expected today.`, null]
-            : [`${whose} next period should start around ${aroundDay(s.nextStart)}, in ${plural(s.daysUntil, 'day')}.`, null];
+            : [`${whose} period could start any day now.`, `It was expected ${aroundDay(s.nextStart)} and only counts as late after ${aroundDay(s.latest!)}.`]
+          : [`${whose} next period should start around ${aroundDay(s.nextStart)}, in ${plural(s.daysUntil, 'day')}.`, `Anywhere from ${dayRange(s.earliest!, s.latest!)} is normal.`];
 
   return (
     <HeaderShell
@@ -139,7 +150,7 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
         )
       }
     >
-      {s && !s.stale && <Track s={s} />}
+      {s && !s.stale && s.layout && <Track s={s} layout={s.layout} />}
       {(line || mine || onTrackMine) && (
         <div className="mt-6 pt-6 border-t border-neutral-800">
           {line && <p className="text-neutral-200">{line}</p>}

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import axios from 'axios';
 import { cycleModel, today, type Phase } from '../lib/cycle';
 import { tracks } from './useCycle';
+import { useHormonal } from './useHormonal';
 import { useCravings, useMyProfile, useOverview, useStats } from './useShared';
 import { useAuth } from '../context/AuthContext';
 
@@ -17,7 +18,8 @@ export interface DashboardData {
   // The cycle the tracker opens on: yours if you track one, else your partner's (`whose` is their name)
   cycle?: {
     phase: Phase | null;
-    daysUntilPeriod: number;
+    daysUntilPeriod: number | null; // null on birth control that makes bleeding irregular
+    late: boolean; // past the whole window, not just the likely day
     cycleDay: number;
     length: number;
     whose: string | null;
@@ -92,9 +94,11 @@ export function useDashboardData(): DashboardData {
   // Cycle tile: yours if you track one, else your partner's. Not paired or not reachable: its empty line.
   const o = overview.data;
   const who = o ? (tracks(o.me) ? o.me : tracks(o.partner) ? o.partner : null) : null;
-  const s = who && cycleModel(who.periods, today()).summary;
-  const cycle = o === undefined && !overview.error ? undefined
-    : s && o ? { phase: s.phase, daysUntilPeriod: s.daysUntil, cycleDay: s.day, length: s.length, whose: who === o.me ? null : o.partner.name }
+  // Birth control changes the predictions, as on the cycle page
+  const hormonal = useHormonal(!!who, today());
+  const s = who && o && hormonal !== undefined && cycleModel(who.periods, today(), hormonal[who === o.me ? 'me' : 'partner']).summary;
+  const cycle = (o === undefined && !overview.error) || (who && hormonal === undefined) ? undefined
+    : s && o ? { phase: s.phase, daysUntilPeriod: s.daysUntil, late: s.late, cycleDay: s.day, length: s.length, whose: who === o.me ? null : o.partner.name }
     : null;
 
   // Cravings need the relationship id, so they start once stats is known

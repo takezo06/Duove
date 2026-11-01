@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { mustAsk, tracks, useCycle, type Who } from '../hooks/useCycle';
+import { useHormonal } from '../hooks/useHormonal';
 import { cycleModel, today } from '../lib/cycle';
 import { Avatar, primaryButton, secondaryButton, surface } from '../components/Card';
 import { CycleHeader, HeaderShell, HeaderSkeleton, TrackingOff, TrackingQuestion } from '../components/cycle/CycleHeader';
@@ -29,7 +30,10 @@ export function CycleTracker() {
   const askMe = !!overview && mustAsk(overview.me);
   const who = askMe ? null : c.who;
   const periods = who && overview ? overview[who].periods : undefined;
-  const model = useMemo(() => cycleModel(periods ?? [], todayIso), [periods, todayIso]);
+  // Birth control changes the predictions (a pack's break week, or none on methods with irregular bleeding)
+  const hormonal = useHormonal(!!overview, todayIso);
+  const method = who && hormonal ? hormonal[who] : null;
+  const model = useMemo(() => cycleModel(periods ?? [], todayIso, method), [periods, todayIso, method]);
   const s = model.summary;
   const mine = who === 'me';
   const partnerName = overview?.partner.name ?? '';
@@ -117,7 +121,11 @@ export function CycleTracker() {
         </div>
       )}
 
-      {who && s && !s.stale && <CycleStats s={s} todayIso={todayIso} />}
+      {who && s && !s.stale && (hormonal === undefined ? (
+        <div className="grid md:grid-cols-3 gap-4 md:gap-6" aria-busy="true">
+          {Array.from({ length: 3 }, (_, i) => <div key={i} className={`${surface} h-40 animate-pulse`} />)}
+        </div>
+      ) : <CycleStats s={s} todayIso={todayIso} />)}
 
       {who && (
         <div ref={calendar} className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6 items-start scroll-mt-4">
