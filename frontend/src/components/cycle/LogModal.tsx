@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { Chip, Modal, field, primaryButton, secondaryButton } from '../Card';
 import { apiError } from '../../lib/apiError';
 import type { LogInput, SymptomLog } from '../../hooks/useCycle';
-import { BLEEDING, DISCHARGE, LEVELS, MOODS, SEX, SYMPTOMS, labelOf, longDay } from './constants';
+import { BLEEDING, DISCHARGE, LEVELS, MOODS, SEX, SYMPTOMS, TESTS, labelOf, longDay } from './constants';
 import { useOffline } from '../../hooks/useOffline';
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -61,6 +61,7 @@ export function LogModal({ day, isToday, existing, onSave, onClose }: {
     physical_symptoms: existing?.physical_symptoms ?? [],
     moods: existing?.moods ?? [],
     discharge: existing?.discharge ?? null,
+    ovulation_test: existing?.ovulation_test ?? null,
     sex_drive: existing?.sex_drive ?? null,
     sexual_activity: existing?.sexual_activity ?? [],
     lifestyle: { sleep_hours: existing?.lifestyle?.sleep_hours ?? null, stress: existing?.lifestyle?.stress ?? null, alcohol: !!existing?.lifestyle?.alcohol },
@@ -74,7 +75,7 @@ export function LogModal({ day, isToday, existing, onSave, onClose }: {
   const sleepHours = sleep.trim() === '' ? null : Number(sleep);
   const sleepInvalid = sleepHours !== null && !(sleepHours >= 0 && sleepHours <= 24);
   const empty =
-    !log.bleeding_intensity && !log.discharge && !log.sex_drive && !log.lifestyle.stress && !log.lifestyle.alcohol && sleepHours === null &&
+    !log.bleeding_intensity && !log.discharge && !log.ovulation_test && !log.sex_drive && !log.lifestyle.stress && !log.lifestyle.alcohol && sleepHours === null &&
     !log.physical_symptoms.length && !log.moods.length && !log.sexual_activity.length;
 
   const save = async (e: FormEvent) => {
@@ -102,6 +103,7 @@ export function LogModal({ day, isToday, existing, onSave, onClose }: {
           <Many label="Symptoms" options={SYMPTOMS} value={log.physical_symptoms} onChange={(v) => set({ physical_symptoms: v })} />
           <Many label="Mood" options={MOODS} value={log.moods} onChange={(v) => set({ moods: v })} />
           <One label="Discharge" options={DISCHARGE} value={log.discharge} onChange={(v) => set({ discharge: v })} />
+          <One label="Ovulation test" options={TESTS} value={log.ovulation_test} onChange={(v) => set({ ovulation_test: v })} />
           <One label="Sex drive" options={LEVELS} value={log.sex_drive} onChange={(v) => set({ sex_drive: v })} />
           <Many label="Sex" options={SEX} value={log.sexual_activity} onChange={(v) => set({ sexual_activity: v })} />
           <One label="Stress" options={LEVELS} value={log.lifestyle.stress ?? null} onChange={(v) => setLife({ stress: v })} />

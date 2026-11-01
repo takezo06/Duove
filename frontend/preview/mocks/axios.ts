@@ -48,10 +48,16 @@ async function get(url: string, config: { params?: Record<string, unknown> } = {
     // copies, like a real response, so later writes don't change what the page already holds
     const periodsOf = (p: typeof d.me | typeof d.partner) => d.periods[p.id].map((x) => ({ ...x }));
     const theirs = periodsOf(d.partner);
+    const shared = showsCycle(d.partner.has_periods, theirs.length);
+    const testsOf = (id: string) => d.symptomLogs[id].filter((l) => l.ovulation_test === 'positive').map((l) => l.log_date).sort();
+    const usualOf = (p: { usual_cycle_length?: number | null; usual_period_length?: number | null }) => ({ cycle: p.usual_cycle_length ?? null, period: p.usual_period_length ?? null });
     return ok({
-      me: { name: d.me.display_name, hasPeriods: d.me.has_periods, periods: periodsOf(d.me) },
-      // same rule as the function: a partner's periods only when their cycle is shared
-      partner: { name: d.partner.display_name, hasPeriods: d.partner.has_periods, periods: showsCycle(d.partner.has_periods, theirs.length) ? theirs : [] },
+      me: { name: d.me.display_name, hasPeriods: d.me.has_periods, periods: periodsOf(d.me), usual: usualOf(d.me), positiveTests: testsOf(d.me.id) },
+      // same rule as the function: a partner's cycle data only when their cycle is shared
+      partner: {
+        name: d.partner.display_name, hasPeriods: d.partner.has_periods, periods: shared ? theirs : [],
+        usual: shared ? usualOf(d.partner) : { cycle: null, period: null }, positiveTests: shared ? testsOf(d.partner.id) : [],
+      },
     });
   }
   if (path === '/cycles/symptoms' || path === '/cycles/partner/symptoms') {
@@ -176,7 +182,7 @@ async function post(url: string, body: Record<string, string> = {}, config: { on
     const logs = d.symptomLogs[d.me.id];
     const rest = logs.filter((l) => l.log_date !== body.log_date);
     const v = body as unknown as Record<string, unknown> & { lifestyle?: { sleep_hours?: unknown; stress?: unknown; alcohol?: unknown } };
-    const empty = !v.bleeding_intensity && !v.discharge && !v.sex_drive && !(v.physical_symptoms as string[])?.length && !(v.moods as string[])?.length &&
+    const empty = !v.bleeding_intensity && !v.discharge && !v.ovulation_test && !v.sex_drive && !(v.physical_symptoms as string[])?.length && !(v.moods as string[])?.length &&
       !(v.sexual_activity as string[])?.length && v.lifestyle?.sleep_hours == null && !v.lifestyle?.stress && !v.lifestyle?.alcohol;
     d.symptomLogs[d.me.id] = empty ? rest : [...rest, body as unknown as (typeof logs)[number]];
     return ok(empty ? null : body);

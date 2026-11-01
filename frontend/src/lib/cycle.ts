@@ -68,8 +68,9 @@ const periodDays = (p: Period) => (p.end_date ? daysBetween(p.start_date, p.end_
 
 // Where each phase falls: ovulation 14 days before the next period, the fertile window the
 // 6 days ending on it, and neither inside the bleed
-export function layout(length: number, bleed: number) {
-  const ovulation = Math.max(length - 14, bleed + 1);
+// `at`: a known ovulation day (the day after a positive test) in place of the estimate
+export function layout(length: number, bleed: number, at = length - 14) {
+  const ovulation = Math.max(at, bleed + 1);
   return { length, bleed, fertileStart: Math.max(ovulation - 5, bleed + 1), ovulation };
 }
 type Layout = ReturnType<typeof layout>;
@@ -87,8 +88,15 @@ const bare = (day: number, period: DayInfo['period']): DayInfo => ({
   period,
 });
 
+// What the tracker told Duove beyond their periods: their usual lengths (from the profile, null when not set)
+// and the days they logged a positive ovulation test
+export interface Signs {
+  usual?: { cycle: number | null; period: number | null };
+  positiveTests?: string[];
+}
+
 // `hormonal`: the tracker's own birth control (hormonalOf in lib/contraception.ts), null without one
-export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormonal | null = null) {
+export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormonal | null = null, signs: Signs = {}) {
   const ps = periods.filter((p) => p.start_date <= todayIso).sort((a, b) => a.start_date.localeCompare(b.start_date));
 
   const lengths = ps
@@ -101,9 +109,22 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
     .filter((d): d is number => d !== null && d >= 1 && d <= 10)
     .slice(-RECENT);
   const breaks = hormonal?.breaks ?? null;
+  // The usual length someone told Duove counts as one more cycle until there are 6 logged ones
+  const usual = signs.usual ?? { cycle: null, period: null };
+  const withUsual = (xs: number[], u: number | null) => (u !== null && xs.length < RECENT ? [...xs, u] : xs);
+  const cycleSamples = withUsual(lengths, usual.cycle);
+  const bleedSamples = withUsual(bleeds, usual.period);
   // On a pack, patch or ring the schedule sets the cycle (an 84+7 pack is 91 days), not the history
-  const length = breaks ? breaks.every : lengths.length ? mean(lengths) : DEFAULT_LENGTH;
-  const bleed = breaks ? breaks.days : bleeds.length ? mean(bleeds) : DEFAULT_BLEED;
+  const length = breaks ? breaks.every : cycleSamples.length ? mean(cycleSamples) : DEFAULT_LENGTH;
+  const bleed = breaks ? breaks.days : bleedSamples.length ? mean(bleedSamples) : DEFAULT_BLEED;
+  // A positive ovulation test places ovulation the day after it. Tests in the first 5 days of a cycle (during
+  // the period) are ignored, and only the first positive one in a cycle counts.
+  const tests = [...(signs.positiveTests ?? [])].sort();
+  const testedOvulation = (start: string, end: string | null) => {
+    if (hormonal) return null;
+    const t = tests.find((d) => d >= addDays(start, 5) && d <= todayIso && (!end || d < end));
+    return t ? daysBetween(start, t) + 2 : null;
+  };
   const last = ps[ps.length - 1] as Period | undefined;
   // The latest period, still open in its first 10 days: it can be ended, and counts as bleeding through today
   const open = last && !last.end_date && daysBetween(last.start_date, todayIso) <= 9 ? last : null;
@@ -138,10 +159,13 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
 
   // Irregular-bleeding birth control: logged periods only, nothing predicted
   const predicts = !hormonal || !!breaks;
-  // A schedule is exact; a natural cycle comes as a window around the likely day
-  const spread = hormonal ? 0 : spreadOf(lengths);
+  // Ovulation confirmed by a test in this cycle: the next period comes about 14 days after it
+  const tested = testedOvulation(last.start_date, null);
+  const curLength = tested ? tested + 14 : length;
+  // A schedule is exact; a natural cycle comes as a window around the likely day, narrower once ovulation is known
+  const spread = hormonal ? 0 : tested ? 1 : spreadOf(lengths);
 
-  let nextStart = addDays(last.start_date, length);
+  let nextStart = addDays(last.start_date, curLength);
   if (breaks) {
     // The first break week not over yet, skipping the one whose bleed is already logged
     const off = breaks.every - breaks.days;
@@ -170,10 +194,12 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
     if (next) {
       // A finished cycle keeps its own length, unless the gap was a missed log
       const actual = daysBetween(p.start_date, next.start_date);
-      return hormonal ? bare(n, period) : info(n, layout(inRange(actual) ? actual : length, b), period);
+      const own = inRange(actual) ? actual : length;
+      return hormonal ? bare(n, period) : info(n, layout(own, b, testedOvulation(p.start_date, next.start_date) ?? own - 14), period);
     }
     const nothing: DayInfo = { day: n, phase: null, ovulation: false, period };
-    if (!predicts || stale) return hormonal ? bare(n, period) : n <= length ? info(n, layout(length, b), period) : nothing;
+    const here = layout(curLength, b, tested ?? curLength - 14);
+    if (!predicts || stale) return hormonal ? bare(n, period) : n <= curLength ? info(n, here, period) : nothing;
 
     if (breaks) {
       // Bleeds come in the break week of each pack or ring cycle, as far as AHEAD cycles out
@@ -185,8 +211,8 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
 
     if (date < firstFuture) {
       // This cycle. Past the expected start (and before today): nothing to show
-      if (n > length) return nothing;
-      const out = info(n, layout(length, b), period);
+      if (n > curLength) return nothing;
+      const out = info(n, here, period);
       // The days before the likely start that it could come early
       if (!period && date >= todayIso && date >= earliest) out.period = 'possible';
       return out;
@@ -207,7 +233,7 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
     return out;
   }
 
-  const current = layout(length, bleedOf(last));
+  const current = layout(curLength, bleedOf(last), tested ?? curLength - 14);
   const windowFrom = (start: string, l: Layout) => ({
     start: addDays(start, l.fertileStart - 1),
     end: addDays(start, l.ovulation - 1),
@@ -220,8 +246,12 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
       length,
       bleed,
       basedOn: breaks ? 0 : lengths.length,
-      // Where the length comes from: the birth control schedule, the logged cycles, or a typical 28
-      source: (breaks ? 'method' : lengths.length ? 'history' : 'typical') as 'method' | 'history' | 'typical',
+      // Where the length comes from: the birth control schedule, the logged cycles, the usual length they gave, or a typical 28
+      source: (breaks ? 'method' : lengths.length ? 'history' : usual.cycle !== null ? 'usual' : 'typical') as 'method' | 'history' | 'usual' | 'typical',
+      // Their usual length is part of the average (fewer than 6 logged cycles)
+      withUsual: !breaks && usual.cycle !== null && lengths.length < RECENT,
+      // This cycle's ovulation day, from a positive test; null when it's an estimate
+      tested,
       start: last.start_date,
       day: daysBetween(last.start_date, todayIso) + 1,
       phase: day(todayIso)!.phase,

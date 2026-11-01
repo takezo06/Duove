@@ -10,6 +10,9 @@ export interface Person {
   name: string;
   hasPeriods: boolean | null; // their answer to "Do you have periods?", null until asked
   periods: Period[];
+  // Optional: a copy cached by an older version doesn't have them
+  usual?: { cycle: number | null; period: number | null }; // from their profile, null when not set
+  positiveTests?: string[]; // days with a positive ovulation test
 }
 export interface Overview {
   me: Person;
@@ -21,6 +24,7 @@ export interface SymptomLog {
   physical_symptoms: string[];
   moods: string[];
   discharge: string | null;
+  ovulation_test: string | null; // 'positive' | 'negative'
   sex_drive: string | null;
   sexual_activity: string[];
   lifestyle: { sleep_hours?: number | null; stress?: string | null; alcohol?: boolean };
@@ -110,6 +114,11 @@ export function useCycle(pick: Who | null, month: string) {
       if (res.data) byDay[log_date] = res.data;
       else delete byDay[log_date];
       return { ...prev, me: { from: prev.me.from, byDay } };
+    });
+    // A positive test moves this cycle's predictions, so keep the overview's list in step
+    setOverview((o) => o && {
+      ...o,
+      me: { ...o.me, positiveTests: [...(o.me.positiveTests ?? []).filter((d) => d !== log_date), ...(res.data?.ovulation_test === 'positive' ? [log_date] : [])].sort() },
     });
   };
   const answerTracks = async (value: boolean) => {

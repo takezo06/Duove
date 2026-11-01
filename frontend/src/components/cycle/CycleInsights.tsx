@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Activity, CalendarClock, HeartPulse, History, Lightbulb, Repeat } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Activity, ArrowRight, CalendarClock, HeartPulse, History, Lightbulb, Repeat } from 'lucide-react';
 import { Badge, CardHeader, InlineBar, Stat, focusRing, iconClass, inset, surface } from '../Card';
 import { plural } from '../../lib/plural';
 import { daysBetween, type CycleModel, type CycleSummary, type Phase } from '../../lib/cycle';
@@ -23,7 +24,7 @@ function nextPeriod(s: CycleSummary): { value: string; sub: string; badge: React
   };
 }
 
-export function CycleStats({ s, todayIso }: { s: CycleSummary; todayIso: string }) {
+export function CycleStats({ s, todayIso, mine }: { s: CycleSummary; todayIso: string; mine: boolean }) {
   const card = `${surface} p-6 text-center`;
   const next = nextPeriod(s);
   return (
@@ -38,7 +39,7 @@ export function CycleStats({ s, todayIso }: { s: CycleSummary; todayIso: string 
           icon={<HeartPulse className={iconClass} aria-hidden />}
           label="Fertile window"
           value={s.fertile ? dayRange(s.fertile.start, s.fertile.end) : s.method ? 'Not predicted' : 'Paused'}
-          sub={s.fertile ? `Ovulation around ${shortDay(s.fertile.ovulation)}` : s.method ? 'Hormonal birth control changes ovulation' : 'Until the late period is logged'}
+          sub={s.fertile ? (s.tested && s.fertile.start <= todayIso ? `Ovulation ${shortDay(s.fertile.ovulation)}, from the positive test` : `Ovulation around ${shortDay(s.fertile.ovulation)}`) : s.method ? 'Hormonal birth control changes ovulation' : 'Until the late period is logged'}
         >
           {s.fertile && (
             <div className="mt-4">{todayIso >= s.fertile.start ? <Badge tone="rose">Now</Badge> : countdown(daysBetween(todayIso, s.fertile.start))}</div>
@@ -50,11 +51,26 @@ export function CycleStats({ s, todayIso }: { s: CycleSummary; todayIso: string 
           icon={<Repeat className={iconClass} aria-hidden />}
           label="Cycle length"
           value={plural(s.length, 'day')}
-          sub={s.source === 'method' ? 'Set by the birth control schedule' : s.basedOn ? `Average of the last ${plural(s.basedOn, 'cycle')}` : 'A typical length until two periods are logged'}
+          sub={
+            s.source === 'method' ? 'Set by the birth control schedule'
+            : s.source === 'usual' ? `The usual length ${mine ? 'you' : 'they'} gave, until two periods are logged`
+            : s.basedOn ? `Average of the last ${plural(s.basedOn, 'cycle')}${s.withUsual ? ` and ${mine ? 'your' : 'their'} usual length` : ''}`
+            : 'A typical length until two periods are logged'
+          }
         >
           <div className="mt-4">
-            <Badge tone="neutral">{s.source === 'method' ? 'Birth control' : s.basedOn ? 'Your average' : 'Typical'}</Badge>
+            <Badge tone="neutral">{s.source === 'method' ? 'Birth control' : s.source === 'usual' ? 'Your usual' : s.basedOn ? 'Your average' : 'Typical'}</Badge>
           </div>
+          {/* Little history and no usual length yet: one number makes the first predictions better */}
+          {mine && s.source === 'typical' && (
+            <Link
+              to="/profile#cycle"
+              className={`group mt-4 inline-flex items-center gap-2 text-sm font-medium text-rose-400 hover:text-rose-300 transition rounded ${focusRing}`}
+            >
+              Set your usual length
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
+            </Link>
+          )}
         </Stat>
       </section>
     </div>

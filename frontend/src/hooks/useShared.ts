@@ -111,3 +111,11 @@ export async function refreshRelationship() {
   if (!id) return;
   await Promise.allSettled([load(`${id}:relationship`, fetchRelationship, true), load(`${id}:stats`, fetchStats, true)]);
 }
+
+// After the usual cycle lengths change in the profile: refetch the cycle overview that carries them.
+// The change already went through, so a failed refetch here isn't an error.
+export async function refreshOverview() {
+  const id = (await session())?.user.id;
+  if (!id) return;
+  await Promise.allSettled([load(`${id}:overview`, fetchOverview, true)]);
+}

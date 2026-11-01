@@ -161,10 +161,12 @@ CREATE TABLE IF NOT EXISTS "public"."daily_symptom_logs" (
     "sex_drive" "text",
     "sexual_activity" "jsonb" DEFAULT '[]'::"jsonb",
     "lifestyle" "jsonb" DEFAULT '{}'::"jsonb",
+    "ovulation_test" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     CONSTRAINT "daily_symptom_logs_bleeding_intensity_check" CHECK (("bleeding_intensity" = ANY (ARRAY['spotting'::"text", 'light'::"text", 'medium'::"text", 'heavy'::"text"]))),
     CONSTRAINT "daily_symptom_logs_discharge_check" CHECK (("discharge" = ANY (ARRAY['none'::"text", 'creamy'::"text", 'sticky'::"text", 'eggwhite'::"text", 'watery'::"text", 'dry'::"text"]))),
+    CONSTRAINT "daily_symptom_logs_ovulation_test_check" CHECK (("ovulation_test" = ANY (ARRAY['positive'::"text", 'negative'::"text"]))),
     CONSTRAINT "daily_symptom_logs_sex_drive_check" CHECK (("sex_drive" = ANY (ARRAY['high'::"text", 'medium'::"text", 'low'::"text"])))
 );
 
@@ -203,7 +205,11 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "avatar_url" "text",
     "display_name" "text" DEFAULT ''::"text",
     "last_read_at" timestamp with time zone DEFAULT "now"(),
-    "has_periods" boolean
+    "has_periods" boolean,
+    "usual_cycle_length" integer,
+    "usual_period_length" integer,
+    CONSTRAINT "profiles_usual_cycle_length_check" CHECK (("usual_cycle_length" >= 21) AND ("usual_cycle_length" <= 45)),
+    CONSTRAINT "profiles_usual_period_length_check" CHECK (("usual_period_length" >= 2) AND ("usual_period_length" <= 10))
 );
 
 

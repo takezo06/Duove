@@ -94,6 +94,7 @@ export function DayPanel({ day, todayIso, model, periods, log, logsReady, logsEr
             <Row label="Symptoms">{list(log.physical_symptoms)}</Row>
             <Row label="Mood">{list(log.moods)}</Row>
             <Row label="Discharge">{log.discharge && labelOf(log.discharge)}</Row>
+            <Row label="Ovulation test">{log.ovulation_test && labelOf(log.ovulation_test)}</Row>
             <Row label="Sex drive">{log.sex_drive && labelOf(log.sex_drive)}</Row>
             <Row label="Sex">{list(log.sexual_activity)}</Row>
             <Row label="Stress">{log.lifestyle?.stress && labelOf(log.lifestyle.stress)}</Row>

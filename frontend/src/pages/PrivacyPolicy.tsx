@@ -9,7 +9,7 @@ export function PrivacyPolicy() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="2026-10-31"
+      updated="2026-11-01"
       summary={
         <Bullets>
           <li>What you put in Duove is shared with your partner, and with nobody else on Duove.</li>
@@ -58,8 +58,8 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <Term>Your cycle, if you choose to track it.</Term> Your answer to "Do you have periods?", the start and end dates
-            of your periods, and what you log on a day: bleeding, symptoms, moods, discharge, sex drive, sexual activity,
-            sleep, stress and alcohol.
+            of your periods, your usual cycle and period length if you give them, and what you log on a day: bleeding,
+            symptoms, moods, discharge, ovulation test results, sex drive, sexual activity, sleep, stress and alcohol.
           </li>
           <li>
             <Term>Your contraception, if you track it.</Term> The method you use and its details (like the pill type,
@@ -88,7 +88,7 @@ export function PrivacyPolicy() {
           is your consent.
         </p>
         <p>
-          While you track, your partner sees your periods, the predictions and your day logs. Duove uses them only to show
+          While you track, your partner sees your periods, the predictions, the usual lengths you gave and your day logs. Usual lengths can be cleared in your profile at any time. Duove uses them only to show
           your cycle to the two of you. They're never used for ads, never sold and never used to build a profile of you.
         </p>
         <p>

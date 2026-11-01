@@ -11,7 +11,8 @@ const DISCHARGE = ["creamy", "sticky", "eggwhite", "watery", "dry"];
 const LEVELS = ["low", "medium", "high"];
 const SYMPTOMS = ["cramps", "bloating", "headache", "backache", "breast tenderness", "acne", "fatigue", "nausea"];
 const MOODS = ["happy", "calm", "energetic", "emotional", "moody", "irritable", "anxious", "sad"];
-const SEX = ["protected", "unprotected", "masturbation"]; // all four lists match frontend/src/components/cycle/constants.ts
+const SEX = ["protected", "unprotected", "masturbation"];
+const TESTS = ["positive", "negative"]; // all the lists match frontend/src/components/cycle/constants.ts
 const MAX_PERIOD = 14; // same as the client
 // Same rule as showsCycle in the client: a yes, or no answer and at least this many logged periods
 const MIN_PERIODS_TO_SHOW = 2;
@@ -83,6 +84,20 @@ async function handle(req: Request) {
   // so a database without the column yet reads as "not answered" instead of failing.
   const hasPeriodsOf = (row: Record<string, unknown> | null | undefined) =>
     typeof row?.has_periods === "boolean" ? row.has_periods : null;
+  // The usual cycle and period length from the profile (null when not set, or before the columns exist)
+  const usualOf = (row: Record<string, unknown> | null | undefined) => ({
+    cycle: typeof row?.usual_cycle_length === "number" ? row.usual_cycle_length : null,
+    period: typeof row?.usual_period_length === "number" ? row.usual_period_length : null,
+  });
+  // Days with a positive ovulation test in the last 400 days: they place ovulation in the predictions.
+  // A database without the column yet reads as none rather than failing the page.
+  async function positiveTestsOf(id: string) {
+    const { data, error } = await admin
+      .from("daily_symptom_logs").select("log_date").eq("user_id", id).eq("ovulation_test", "positive")
+      .gte("log_date", addDays(latestToday(), -400)).order("log_date", { ascending: true });
+    if (error) console.error("cycles ovulation tests not read", error.message);
+    return error ? [] : (data ?? []).map((r: { log_date: string }) => r.log_date);
+  }
   // Whether this partner's cycle is shared at all (nothing is, until they say yes or have 2+ periods)
   async function partnerShares(id: string) {
     const { data } = await admin.from("profiles").select("*").eq("id", id).maybeSingle();
@@ -106,26 +121,30 @@ async function handle(req: Request) {
     return null;
   }
 
-  // GET /cycles/overview: both partners' answers and periods. A partner's periods come only when
-  // their cycle is shared (sharesCycle). 404 when not paired.
+  // GET /cycles/overview: both partners' answers, periods, usual lengths and positive ovulation test days.
+  // A partner's cycle data comes only when their cycle is shared (sharesCycle). 404 when not paired.
   if (path === "/overview" && req.method === "GET") {
     const relationship = await getActiveRelationship();
     if (!relationship) return json({ error: "No active relationship" }, 404);
     const partnerId = getPartnerId(relationship);
-    const [{ data: profiles, error }, mine, theirs] = await Promise.all([
+    const [{ data: profiles, error }, mine, theirs, myTests] = await Promise.all([
       admin.from("profiles").select("*").in("id", [userId, partnerId]),
       periodsOf(userId),
       periodsOf(partnerId),
+      positiveTestsOf(userId),
     ]);
     if (error) return failed(error);
     const profile = (id: string) => profiles?.find((p) => p.id === id);
     const partnerHasPeriods = hasPeriodsOf(profile(partnerId));
+    const shared = sharesCycle(partnerHasPeriods, theirs.length);
     return json({
-      me: { name: profile(userId)?.display_name || "You", hasPeriods: hasPeriodsOf(profile(userId)), periods: mine },
+      me: { name: profile(userId)?.display_name || "You", hasPeriods: hasPeriodsOf(profile(userId)), periods: mine, usual: usualOf(profile(userId)), positiveTests: myTests },
       partner: {
         name: profile(partnerId)?.display_name || "Partner",
         hasPeriods: partnerHasPeriods,
-        periods: sharesCycle(partnerHasPeriods, theirs.length) ? theirs : [],
+        periods: shared ? theirs : [],
+        usual: shared ? usualOf(profile(partnerId)) : { cycle: null, period: null },
+        positiveTests: shared ? await positiveTestsOf(partnerId) : [],
       },
     });
   }
@@ -212,12 +231,13 @@ async function handle(req: Request) {
       discharge: one(body.discharge, DISCHARGE),
       sex_drive: one(body.sex_drive, LEVELS),
       sexual_activity: list(body.sexual_activity, SEX),
+      ovulation_test: one(body.ovulation_test, TESTS),
       lifestyle: { sleep_hours: sleep, stress: one(life.stress, LEVELS), alcohol: life.alcohol === true },
     };
     if (Object.values(row).includes(undefined) || row.lifestyle.stress === undefined) return json({ error: "Some of those choices aren't valid." }, 400);
     if (sleep !== null && !(sleep >= 0 && sleep <= 24)) return json({ error: "Sleep must be between 0 and 24 hours." }, 400);
 
-    const empty = !row.bleeding_intensity && !row.discharge && !row.sex_drive && sleep === null && !row.lifestyle.stress &&
+    const empty = !row.bleeding_intensity && !row.discharge && !row.sex_drive && !row.ovulation_test && sleep === null && !row.lifestyle.stress &&
       !row.lifestyle.alcohol && !row.physical_symptoms.length && !row.moods.length && !row.sexual_activity.length;
     if (empty) {
       const { error } = await admin.from("daily_symptom_logs").delete().eq("user_id", userId).eq("log_date", body.log_date);

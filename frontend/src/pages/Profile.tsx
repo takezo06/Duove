@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import axios from 'axios';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { apiError } from '../lib/apiError';
-import { refreshRelationship, useMyProfile, useRelationship } from '../hooks/useShared';
+import { refreshOverview, refreshRelationship, useMyProfile, useRelationship } from '../hooks/useShared';
 import { AvatarProgress, type PhotoPhase } from '../components/AvatarProgress';
 import { AvatarError, prepareAvatar, preload, uploadAvatar } from '../lib/avatar';
 import {
@@ -29,6 +29,8 @@ interface ProfileRow {
   avatar_url: string | null;
   created_at?: string;
   has_periods?: boolean | null; // "Do you have periods?", null until answered
+  usual_cycle_length?: number | null; // optional, days
+  usual_period_length?: number | null;
 }
 
 const api = import.meta.env.VITE_BACKEND_URL;
@@ -88,9 +90,9 @@ function ConfirmAction({ label, confirmLabel, question, fallback, onConfirm }: {
   );
 }
 
-function Tile({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function Tile({ icon, title, children, id }: { icon: ReactNode; title: string; children: ReactNode; id?: string }) {
   return (
-    <section className={`${surface} p-6 flex flex-col`}>
+    <section id={id} className={`${surface} p-6 flex flex-col scroll-mt-4`}>
       <CardHeader icon={icon} title={title} />
       {children}
     </section>
@@ -137,7 +139,82 @@ function PasswordTile({ email }: { email: string }) {
 }
 
 // Whether Duove tracks a cycle for you. Off keeps your logs but hides them from your partner.
-function CycleTile({ value, partnerName, onChange }: { value: boolean | null | undefined; partnerName: string | null | undefined; onChange: (v: boolean) => Promise<void> }) {
+type Usual = { usual_cycle_length: number | null; usual_period_length: number | null };
+
+// Optional usual cycle and period length: Duove's predictions lean on them until 6 cycles are logged
+function UsualLengths({ value, onSave }: { value: Usual; onSave: (v: Usual) => Promise<void> }) {
+  const offline = useOffline();
+  const [cycle, setCycle] = useState(value.usual_cycle_length?.toString() ?? '');
+  const [period, setPeriod] = useState(value.usual_period_length?.toString() ?? '');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  const c = num(cycle);
+  const p = num(period);
+  const cycleBad = c !== null && !(Number.isInteger(c) && c >= 21 && c <= 45);
+  const periodBad = p !== null && !(Number.isInteger(p) && p >= 2 && p <= 10);
+  const changed = c !== value.usual_cycle_length || p !== value.usual_period_length;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (cycleBad || periodBad || !changed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave({ usual_cycle_length: c, usual_period_length: p });
+      setSaved(true);
+    } catch (err) {
+      setError(apiError(err, "Your lengths didn't save. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="mt-6 pt-6 border-t border-neutral-800">
+      <p className="text-neutral-200">Usual lengths</p>
+      <p className="text-sm text-neutral-400 mt-1">Optional. Predictions use them until Duove has 6 of your cycles. Leave one empty if you're not sure.</p>
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="usual-cycle" className="block text-sm text-neutral-400 mb-2">Cycle (days)</label>
+          <input id="usual-cycle" type="number" inputMode="numeric" min={21} max={45} step={1} placeholder="28" value={cycle}
+            onChange={(e) => { setCycle(e.target.value); setSaved(false); }} aria-invalid={cycleBad} className={field} />
+        </div>
+        <div>
+          <label htmlFor="usual-period" className="block text-sm text-neutral-400 mb-2">Period (days)</label>
+          <input id="usual-period" type="number" inputMode="numeric" min={2} max={10} step={1} placeholder="5" value={period}
+            onChange={(e) => { setPeriod(e.target.value); setSaved(false); }} aria-invalid={periodBad} className={field} />
+        </div>
+      </div>
+      {(cycleBad || periodBad) && (
+        <p role="alert" className="mt-3 text-sm text-rose-300">
+          {cycleBad ? 'A cycle is between 21 and 45 days.' : 'A period is between 2 and 10 days.'}
+        </p>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <button type="submit" disabled={busy || offline || cycleBad || periodBad || !changed} className={secondaryButton}>
+          {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />}
+          Save lengths
+        </button>
+        {saved && !changed && (
+          <span role="status" className="inline-flex items-center gap-1.5 text-sm text-neutral-400">
+            <Check className="w-4 h-4 text-emerald-400" aria-hidden /> Saved
+          </span>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+    </form>
+  );
+}
+
+function CycleTile({ value, usual, partnerName, onChange, onSaveUsual }: {
+  value: boolean | null | undefined;
+  usual: Usual;
+  partnerName: string | null | undefined;
+  onChange: (v: boolean) => Promise<void>;
+  onSaveUsual: (v: Usual) => Promise<void>;
+}) {
   const offline = useOffline();
   const [busy, setBusy] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,9 +236,14 @@ function CycleTile({ value, partnerName, onChange }: { value: boolean | null | u
     </button>
   );
   const partner = partnerName ? <span className="text-rose-400 font-semibold">{partnerName}</span> : 'Your partner';
+  // Arriving from the cycle page's "Set your usual length": bring this tile into view once it has loaded
+  const loaded = value !== undefined;
+  useEffect(() => {
+    if (loaded && window.location.hash === '#cycle') document.getElementById('cycle')?.scrollIntoView({ block: 'start' });
+  }, [loaded]);
 
   return (
-    <Tile icon={<CalendarDays className={iconClass} aria-hidden />} title="Cycle tracking">
+    <Tile id="cycle" icon={<CalendarDays className={iconClass} aria-hidden />} title="Cycle tracking">
       {value === undefined ? (
         <p className="mt-4 flex-1"><InlineBar w="w-44" /></p>
       ) : (
@@ -182,6 +264,7 @@ function CycleTile({ value, partnerName, onChange }: { value: boolean | null | u
         </div>
       )}
       {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+      {value === true && <UsualLengths value={usual} onSave={onSaveUsual} />}
     </Tile>
   );
 }
@@ -479,10 +562,17 @@ export function Profile() {
       <div className="grid md:grid-cols-2 gap-4 md:gap-6">
         <CycleTile
           value={profile === undefined ? undefined : (profile?.has_periods ?? null)}
+          usual={{ usual_cycle_length: profile?.usual_cycle_length ?? null, usual_period_length: profile?.usual_period_length ?? null }}
           partnerName={partnerName}
           onChange={async (has_periods) => {
             const res = await axios.patch(`${api}/profile`, { has_periods }, { headers: await authHeaders() });
             setProfile(res.data);
+          }}
+          onSaveUsual={async (usual) => {
+            const res = await axios.patch(`${api}/profile`, usual, { headers: await authHeaders() });
+            setProfile(res.data);
+            // The cycle overview carries these lengths: refresh it so the tracker uses them
+            await refreshOverview();
           }}
         />
         <Tile icon={<Trash2 className={iconClass} aria-hidden />} title="Delete account">

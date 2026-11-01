@@ -33,7 +33,11 @@ export function CycleTracker() {
   // Birth control changes the predictions (a pack's break week, or none on methods with irregular bleeding)
   const hormonal = useHormonal(!!overview, todayIso);
   const method = who && hormonal ? hormonal[who] : null;
-  const model = useMemo(() => cycleModel(periods ?? [], todayIso, method), [periods, todayIso, method]);
+  const person = who && overview ? overview[who] : undefined;
+  const model = useMemo(
+    () => cycleModel(periods ?? [], todayIso, method, { usual: person?.usual, positiveTests: person?.positiveTests }),
+    [periods, todayIso, method, person?.usual, person?.positiveTests],
+  );
   const s = model.summary;
   const mine = who === 'me';
   const partnerName = overview?.partner.name ?? '';
@@ -125,7 +129,7 @@ export function CycleTracker() {
         <div className="grid md:grid-cols-3 gap-4 md:gap-6" aria-busy="true">
           {Array.from({ length: 3 }, (_, i) => <div key={i} className={`${surface} h-40 animate-pulse`} />)}
         </div>
-      ) : <CycleStats s={s} todayIso={todayIso} />)}
+      ) : <CycleStats s={s} todayIso={todayIso} mine={mine} />)}
 
       {who && (
         <div ref={calendar} className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6 items-start scroll-mt-4">

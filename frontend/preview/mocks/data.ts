@@ -15,7 +15,7 @@ const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOStr
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 // has_periods is the answer to "Do you have periods?" (null = not asked yet)
-export const me = { id: 'u1', email: 'jed@duove.app', display_name: 'Jed', avatar_url: 'https://i.pravatar.cc/160?img=12', has_periods: null as boolean | null };
+export const me = { id: 'u1', email: 'jed@duove.app', display_name: 'Jed', avatar_url: 'https://i.pravatar.cc/160?img=12', has_periods: null as boolean | null, usual_cycle_length: null as number | null, usual_period_length: null as number | null };
 export const partner = { id: 'p1', display_name: 'Mika', avatar_url: null as string | null, has_periods: (empty || returning ? null : true) as boolean | null };
 
 const pairedAt = empty ? ago(2) : '2025-03-03T09:15:00Z';
@@ -113,11 +113,12 @@ export const periods: Record<string, { id: string; start_date: string; end_date:
   ],
 };
 const symptomLog = (offset: number, fields: Record<string, unknown>) => ({
-  log_date: local(offset), bleeding_intensity: null, physical_symptoms: [], moods: [], discharge: null,
+  log_date: local(offset), bleeding_intensity: null, physical_symptoms: [], moods: [], discharge: null, ovulation_test: null as string | null,
   sex_drive: null, sexual_activity: [], lifestyle: {}, ...fields,
 });
 export const symptomLogs: Record<string, ReturnType<typeof symptomLog>[]> = {
-  [me.id]: [],
+  // returning: Jed's positive ovulation test yesterday (day 12) places ovulation today
+  [me.id]: returning ? [symptomLog(-1, { discharge: 'eggwhite', ovulation_test: 'positive' })] : [],
   [partner.id]: empty ? [] : [-110, -82, -55, -26].flatMap((start) => [
     symptomLog(start, { bleeding_intensity: 'heavy', physical_symptoms: ['cramps', 'fatigue'], moods: ['emotional'], lifestyle: { sleep_hours: 9, stress: 'medium' } }),
     symptomLog(start + 1, { bleeding_intensity: 'medium', physical_symptoms: ['cramps', 'backache'], moods: ['calm'] }),

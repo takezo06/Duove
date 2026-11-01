@@ -218,6 +218,40 @@ assert.deepEqual(m.day('2026-09-23'), { day: 3, phase: 'menstrual', ovulation: f
 s = cycleModel(two, '2027-02-01', hormonalOf(method({ method: 'iud_hormonal', details: {} }), '2027-02-01')).summary!;
 assert.equal(s.late, false); assert.equal(s.stale, false);
 
+// Usual lengths from the profile: they stand in until there's history, then count as one more cycle until there are 6
+s = cycleModel([p('a', '2026-10-10')], '2026-10-17', null, { usual: { cycle: 32, period: 6 } }).summary!;
+assert.equal(s.length, 32); assert.equal(s.bleed, 6); assert.equal(s.source, 'usual'); assert.equal(s.withUsual, true);
+assert.equal(s.nextStart, '2026-11-11');
+s = cycleModel(two, '2026-10-17', null, { usual: { cycle: 31, period: null } }).summary!;
+assert.equal(s.length, 29); assert.equal(s.basedOn, 1); assert.equal(s.source, 'history'); assert.equal(s.withUsual, true);
+s = cycleModel(many, '2026-05-22', null, { usual: { cycle: 40, period: 9 } }).summary!;
+assert.equal(s.length, 26); assert.equal(s.bleed, 4); assert.equal(s.withUsual, false); // 6 logged cycles: history only
+
+// A positive ovulation test: ovulation the next day, the next period about 14 days after it, a narrower window
+m = cycleModel(two, '2026-10-05', null, { positiveTests: ['2026-10-01'] });
+s = m.summary!;
+assert.equal(s.tested, 12);
+assert.deepEqual(s.layout, { length: 26, bleed: 5, fertileStart: 7, ovulation: 12 });
+// This cycle's window (27 Sep to 2 Oct) is over by 5 Oct, so the card shows the next one, from 17 Oct
+assert.deepEqual(s.fertile, { start: '2026-10-24', end: '2026-10-29', ovulation: '2026-10-29' });
+// On the day of the test, the window ends tomorrow, on the tested ovulation
+assert.deepEqual(cycleModel(two, '2026-10-01', null, { positiveTests: ['2026-10-01'] }).summary!.fertile, { start: '2026-09-27', end: '2026-10-02', ovulation: '2026-10-02' });
+assert.equal(s.nextStart, '2026-10-17'); assert.equal(s.earliest, '2026-10-16'); assert.equal(s.latest, '2026-10-18');
+assert.equal(s.length, 27); // the average itself doesn't change
+assert.equal(m.day('2026-10-02')!.ovulation, true);
+assert.equal(m.day('2026-10-03')!.phase, 'luteal');
+// A test during the period, one in the future, or on birth control: ignored
+assert.equal(cycleModel(two, '2026-10-05', null, { positiveTests: ['2026-09-23'] }).summary!.tested, null);
+assert.equal(cycleModel(two, '2026-10-05', null, { positiveTests: ['2026-10-09'] }).summary!.tested, null);
+assert.equal(cycleModel(two, '2026-10-05', hormonalOf(method({}), '2026-10-05'), { positiveTests: ['2026-10-01'] }).summary!.tested, null);
+// Only the first positive test in a cycle counts
+assert.equal(cycleModel(two, '2026-10-05', null, { positiveTests: ['2026-10-03', '2026-10-01'] }).summary!.tested, 12);
+// A finished cycle shows its tested ovulation too
+m = cycleModel(two, '2026-10-17', null, { positiveTests: ['2026-08-30'] });
+assert.equal(m.day('2026-08-31')!.ovulation, true);
+assert.equal(m.day('2026-09-06')!.ovulation, false);
+assert.equal(m.summary!.tested, null); // not in this cycle
+
 // Whose cycle shows: anyone who said yes; without an answer, only with 2 or more logged periods
 assert.equal(showsCycle(true, 0), true);
 assert.equal(showsCycle(false, 5), false);

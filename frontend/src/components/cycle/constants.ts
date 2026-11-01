@@ -15,6 +15,7 @@ export const MOODS = ['happy', 'calm', 'energetic', 'emotional', 'moody', 'irrit
 export const DISCHARGE = ['dry', 'sticky', 'creamy', 'watery', 'eggwhite'];
 export const LEVELS = ['low', 'medium', 'high'];
 export const SEX = ['protected', 'unprotected', 'masturbation'];
+export const TESTS = ['positive', 'negative']; // ovulation (LH) test results
 
 const LABELS: Record<string, string> = { eggwhite: 'Egg white', masturbation: 'Solo' };
 export const labelOf = (v: string) => LABELS[v] ?? v.charAt(0).toUpperCase() + v.slice(1);

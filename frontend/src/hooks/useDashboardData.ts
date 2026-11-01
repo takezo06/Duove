@@ -96,7 +96,7 @@ export function useDashboardData(): DashboardData {
   const who = o ? (tracks(o.me) ? o.me : tracks(o.partner) ? o.partner : null) : null;
   // Birth control changes the predictions, as on the cycle page
   const hormonal = useHormonal(!!who, today());
-  const s = who && o && hormonal !== undefined && cycleModel(who.periods, today(), hormonal[who === o.me ? 'me' : 'partner']).summary;
+  const s = who && o && hormonal !== undefined && cycleModel(who.periods, today(), hormonal[who === o.me ? 'me' : 'partner'], { usual: who.usual, positiveTests: who.positiveTests }).summary;
   const cycle = (o === undefined && !overview.error) || (who && hormonal === undefined) ? undefined
     : s && o ? { phase: s.phase, daysUntilPeriod: s.daysUntil, late: s.late, cycleDay: s.day, length: s.length, whose: who === o.me ? null : o.partner.name }
     : null;
