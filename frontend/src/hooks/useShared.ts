@@ -73,8 +73,12 @@ const fetchStats = () => get<Stats>('/relationships/stats', { _t: Date.now() })
     return s;
   })
   .catch(unpairedAsNull);
+// The cycle page reads me and partner unguarded: a body without them (an empty "" mid-deploy) is an error, never cached
 const fetchOverview = () =>
-  get<Overview>('/cycles/overview').catch((err) => {
+  get<Overview>('/cycles/overview').then((o) => {
+    if (!o?.me || !o?.partner) throw new Error('Unexpected cycle overview response');
+    return o;
+  }).catch((err) => {
     // Only "No active relationship" means not paired; any other 404 (a route not deployed yet) is an error
     if (apiError(err, '') === 'No active relationship') return null;
     throw err;
@@ -96,7 +100,11 @@ export const useStats = () => {
   // A cached copy without the relationship (an older build's, or an empty body "") counts as not loaded yet; null is unpaired
   return s.data !== null && !s.data?.relationship ? { ...s, data: undefined } : s;
 };
-export const useOverview = () => useCached(useKey('overview'), fetchOverview);
+export const useOverview = () => {
+  const o = useCached(useKey('overview'), fetchOverview);
+  // A cached copy without both people (an empty body "" saved before the check above) counts as not loaded yet; null is unpaired
+  return o.data !== null && (!o.data?.me || !o.data?.partner) ? { ...o, data: undefined } : o;
+};
 
 // Waits for the relationship id; `reload` refetches after a change
 export function useCravings(relationshipId: string | null | undefined) {
