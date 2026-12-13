@@ -1,14 +1,22 @@
-Your relationship lives in five apps. Some of it lives in none: a letter in a drawer, a question you meant to ask.
+I was broke, and my girlfriend deserved a gift. So I built her one.
 
-I built Duove, a shared journal for two. Write each other love letters with a song, a photo and a bouquet, delivered like real mail, answer one question a day (you only see each other's answer once you've both replied), share a cycle tracker, and keep a board of what you're craving.
+As a computer science student, I didn't have the budget for something expensive, but I did have the skills to build something personal. Duove started as a gift for the two of us: a shared journal where we write each other love letters (with a song, a photo and a bouquet, delivered like real mail), answer one question a day (neither of us sees the other's answer until we've both replied), share a cycle tracker, and keep a board of what we're craving.
 
-Every feature is built around a habit that research links to closer couples: saying thank you, opening up, understanding each other's cycle, and support that fits what the other person actually needs.
+It also became the most valuable learning experience of my degree so far. Building a real product for a real user, end to end, taught me more than any single course.
+
+Key takeaways:
+
+1. Start with the user, then the stack. Every feature maps to a habit that relationship research links to closer couples. Grounding product decisions in evidence made prioritization much easier.
+2. Keep the architecture simple. React and TypeScript on the frontend, Supabase for Postgres, authentication and realtime updates, and serverless edge functions as the only backend, with every input validated at the API boundary.
+3. Version your database. Every schema change is a migration, mirrored in one schema file, so any environment can be rebuilt from source.
+4. Build a design system before building more screens. One documented spec for color, type, spacing and states, plus shared UI components. Consistency scales; one-off styling doesn't.
+5. Accessibility is a requirement, not a feature. Visible focus states, semantic labels, reduced-motion support, and never relying on color alone.
+6. Privacy by design. When you handle sensitive data like cycle tracking, consent management, clear policies and partner-controlled sharing are non-negotiable.
+7. Test against realistic scenarios. A mocked preview environment let me check every screen as a new, returning or unpaired user without touching production data.
+8. Treat the launch as part of the product. This video was built in code with Remotion, using an open-source voice model run locally, at zero cost.
+
+The biggest lesson: constraints drive creativity. Having no budget pushed me to build, and building pushed me to learn.
 
 Try it at duove.vercel.app
 
-Sources
-Algoe, Gable & Maisel (2010). It's the little things: Everyday gratitude as a booster shot for romantic relationships. Personal Relationships, 17, 217-233.
-Laurenceau, Barrett & Rovine (2005). The interpersonal process model of intimacy in marriage: A daily-diary and multilevel modeling approach. Journal of Family Psychology, 19(2), 314-323.
-Ussher & Perz (2017). Evaluation of the relative efficacy of a couple cognitive-behaviour therapy (CBT) for premenstrual disorders. PLOS ONE, 12(4), e0175068.
-Maisel & Gable (2009). The paradox of received social support: The importance of responsiveness. Psychological Science, 20, 928-932.
-Ogolsky & Bowers (2013). A meta-analytic review of relationship maintenance and its correlates. Journal of Social and Personal Relationships, 30.
+Research behind the features: Algoe, Gable & Maisel (2010), Personal Relationships; Laurenceau, Barrett & Rovine (2005), Journal of Family Psychology; Ussher & Perz (2017), PLOS ONE; Maisel & Gable (2009), Psychological Science; Ogolsky & Bowers (2013), Journal of Social and Personal Relationships.
