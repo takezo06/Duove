@@ -25,11 +25,18 @@ function Card({ icon, title, badge, cite, active, children, className = "" }: { 
   );
 }
 
-// One answer, face down (the partner's, wine, their seal) until both have answered, then turned over
-function Answer({ who, partner, text, flip }: { who: string; partner: boolean; text: string; flip: number }) {
+// One answer: a dashed slot while they haven't answered, face down (wine, their seal) once they have,
+// turned over when both have
+function Answer({ who, partner, text, flip, landed = 1 }: { who: string; partner: boolean; text: string; flip: number; landed?: number }) {
   const face = "absolute inset-0 rounded-xl [backface-visibility:hidden]";
   return (
     <div className="relative h-[92px] [perspective:600px]">
+      {landed < 1 && (
+        <div className="absolute inset-0 rounded-xl border-2 border-dashed border-neutral-700 flex items-center justify-center text-sm text-neutral-400" style={{ opacity: 1 - landed }}>
+          Waiting on {who}
+        </div>
+      )}
+      <div style={{ position: "absolute", inset: 0, opacity: Math.min(1, landed * 1.5), transform: `scale(${0.85 + landed * 0.15})` }}>
       <div className="absolute inset-0 [transform-style:preserve-3d]" style={{ transform: `rotateY(${flip * 180}deg)` }}>
         <div className={`${face} bg-rose-950 border border-rose-900 p-1.5`}>
           <div className="h-full rounded-lg border border-rose-900 flex items-center justify-center gap-3">
@@ -42,17 +49,19 @@ function Answer({ who, partner, text, flip }: { who: string; partner: boolean; t
           <p className="text-white leading-snug mt-1">{text}</p>
         </div>
       </div>
+      </div>
     </div>
   );
 }
 
 const CRAVINGS = [
-  { cat: "Food", text: "Mango sticky rice" },
+  { cat: "Food", text: "Pad thai takeout" },
   { cat: "Activity", text: "Movie night, your pick" },
   { cat: "Emotional", text: "A long hug after work" },
 ];
 
-// Beat 3: "Answer a daily question. Understand each other's cycle. Share what you're craving."
+// Beat 3: "Answer one question a day, hidden until you both reply. Understand each other's cycle.
+// Share what you're craving, from takeout to a long hug."
 // Whips in from the right; each card lights up on its own phrase while the others step back.
 // Then on "Research" the three cards fall back into the distance.
 export function BentoScene({ whip }: { whip: number }) {
@@ -70,12 +79,13 @@ export function BentoScene({ whip }: { whip: number }) {
   const cycleActive = on(c.understand.start - 4, c.share.start - 4);
   const craveActive = on(c.share.start - 4, c.collapse);
 
-  // both answers turn over on "question", so they stay up long enough to read
-  const flip = spring({ frame: frame - (c.question.start + 2), fps, config: { damping: 16, stiffness: 160 } });
-  const bothAnswered = frame >= c.question.start + 2;
+  // Leo's answer lands face down on "hidden"; both turn over on "reply"
+  const leoIn = spring({ frame: frame - (c.hidden.start - 2), fps, config: SNAP });
+  const flip = spring({ frame: frame - (c.reply.start - 2), fps, config: { damping: 16, stiffness: 160 } });
+  const bothAnswered = frame >= c.reply.start - 2;
   const cycleFill = spring({ frame: frame - c.cycle.start + 6, fps, config: { damping: 20, stiffness: 90 } });
   const items = (i: number) => spring({ frame: frame - (c.share.start - 2 + i * 6), fps, config: SNAP });
-  const done = spring({ frame: frame - (c.craving.end - 8), fps, config: SNAP });
+  const done = spring({ frame: frame - (c.hug.start - 2), fps, config: SNAP });
 
   // falls back into the distance
   const fall = spring({ frame: frame - c.collapse, fps, config: { damping: 20, stiffness: 120 } });
@@ -115,7 +125,7 @@ export function BentoScene({ whip }: { whip: number }) {
                 <p className="text-lg font-semibold text-white leading-snug">What's a small thing I do that makes your day?</p>
                 <div className="grid grid-cols-2 gap-3 mt-4">
                   <Answer who="Maya" partner={false} text="The tea you leave by my laptop." flip={flip} />
-                  <Answer who="Leo" partner text="When you send me the sky at sunset." flip={flip} />
+                  <Answer who="Leo" partner text="When you send me the sky at sunset." flip={flip} landed={leoIn} />
                 </div>
               </Card>
 
@@ -173,7 +183,7 @@ export function BentoScene({ whip }: { whip: number }) {
                         ) : (
                           <cat.icon className={`w-4 h-4 mt-0.5 shrink-0 ${cat.iconColor}`} />
                         )}
-                        <span className={isDone ? "text-neutral-400 line-through" : "text-neutral-200"}>{cr.text}</span>
+                        <span className={isDone ? "text-white font-medium" : "text-neutral-200"}>{cr.text}</span>
                       </li>
                     );
                   })}

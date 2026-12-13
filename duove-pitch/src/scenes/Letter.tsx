@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { Activity, ArrowRight, Check, Flower2, Mails, MessageCircleQuestion, Music, Pizza, Play } from "lucide-react";
-import { Avatar, Badge, CardHeader, iconClass, inset, primaryButton, surface } from "../app/components/Card";
+import { AbsoluteFill, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Activity, ArrowRight, Check, Flower2, ImageIcon, Mails, MessageCircleQuestion, Music, Pizza, Play } from "lucide-react";
+import { Avatar, Badge, CardHeader, Seal, iconClass, inset, primaryButton, surface } from "../app/components/Card";
 import { Bouquet } from "../app/components/flowers/Bouquet";
 import { FlowerIcon } from "../app/components/flowers/FlowerArt";
+import { Polaroid } from "../app/components/flowers/Polaroid";
 import { countLabel, counts, type Bouquet as BouquetValue, type FlowerId } from "../app/lib/bouquet";
 import { categoryFor } from "../app/lib/cravingCategories";
 import { AppScale, Cursor, Perspective, Source } from "../components/Stage";
@@ -23,7 +24,7 @@ const BOUQUET: BouquetValue = { v: 1, stems: STEMS, wrap: "wine", seed: 20261213
 // App-pixel heights of the letter's parts, for growing it and keeping it in frame
 const LETTER_H = 268;
 const SONG_H = 112;
-const FLOWERS_H = 330;
+const FLOWERS_H = 340;
 
 const HEADING = "For the quiet mornings";
 const MESSAGE = "Thank you for the tea you leave by my laptop every morning. I notice, every single time.";
@@ -129,7 +130,7 @@ function Stamp() {
 
 const typed = (text: string, p: number) => text.slice(0, Math.round(text.length * clamp01(p)));
 
-function LetterView({ typeHead, typeBody, song, songPlay, stems, flowersIn, send }: { typeHead: number; typeBody: number; song: number; songPlay: number; stems: number; flowersIn: number; send: number }) {
+function LetterView({ typeHead, typeBody, song, songPlay, photo, stems, flowersIn, send }: { typeHead: number; typeBody: number; song: number; songPlay: number; photo: number; stems: number; flowersIn: number; send: number }) {
   const shown: BouquetValue = { ...BOUQUET, stems: STEMS.slice(0, stems) };
   const reveal = (s: number) => ({ opacity: Math.min(1, s * 1.4), transform: `translateY(${(1 - s) * 36}px)` });
   // a section takes no room until it arrives, then opens to its height, so the letter grows as it is written
@@ -180,9 +181,19 @@ function LetterView({ typeHead, typeBody, song, songPlay, stems, flowersIn, send
       </div>
 
       <div className="mt-5 pt-5 border-t border-neutral-800" style={{ ...reveal(flowersIn), ...grow(flowersIn, FLOWERS_H) }}>
-        <CardHeader icon={<Flower2 className={iconClass} />} title="The flowers you sent" />
+        <CardHeader icon={<Flower2 className={iconClass} />} title="The flowers and photo you sent" />
         <div className="mt-2 grid grid-cols-2 gap-6 items-center">
-          <Bouquet bouquet={shown} to="Leo" from="Maya" className="w-full aspect-square" />
+          <Bouquet
+            bouquet={shown}
+            to="Leo"
+            from="Maya"
+            className="w-full aspect-square"
+            tucked={
+              <div style={{ opacity: Math.min(1, photo * 1.5), transform: `translateY(${(1 - photo) * -90}px)` }}>
+                <Polaroid src={staticFile("letter-photo.svg")} alt="" compact />
+              </div>
+            }
+          />
           <div>
             <ul className="space-y-3">
               {counts(shown.stems).map(({ id, n }) => (
@@ -205,9 +216,60 @@ function LetterView({ typeHead, typeBody, song, songPlay, stems, flowersIn, send
   );
 }
 
-// Beat 2: "Duove brings it together. Write a love letter, attach your song, seal it with flowers."
+// The letter as Leo finds it (EnvelopeCard, closed): a wine envelope because it's from his partner,
+// Maya's rose wax seal, the heading and what's inside. The seal stamps down on "mail".
+function Envelope({ stamp }: { stamp: number }) {
+  return (
+    <div>
+      <p className="mb-3 flex items-center gap-2 text-sm text-neutral-400">
+        <Mails className={iconClass} />
+        Leo's letters
+      </p>
+      <div className="relative w-full aspect-[3/2] rounded-xl">
+        <span className="absolute inset-0 z-10 rounded-xl border bg-rose-950 border-rose-900" />
+        <span className="absolute inset-x-px top-px h-[42%] z-20">
+          <span className="absolute inset-0 rounded-t-xl overflow-hidden">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
+              <polygon points="0,0 100,0 50,100" className="fill-rose-900" />
+              <polyline points="0,0 50,100 100,0" fill="none" vectorEffect="non-scaling-stroke" className="stroke-rose-800" />
+            </svg>
+          </span>
+        </span>
+        <span
+          className="absolute left-1/2 top-[42%] z-30"
+          style={{ transform: `translate(-50%, -50%) scale(${(2.6 - stamp * 1.1) * (stamp > 0 ? 1 : 0)})`, opacity: Math.min(1, stamp * 2) }}
+        >
+          <Seal name="Maya" partner className="ring-4 ring-rose-950" />
+        </span>
+        <span className="absolute inset-x-0 bottom-0 z-20 p-4">
+          <span className="block font-semibold text-white leading-snug">For the quiet mornings</span>
+          <span className="mt-1 flex items-center gap-x-2 text-xs text-rose-200/80">
+            <span>
+              From <span className="text-rose-400 font-medium">Maya</span>
+            </span>
+            <span>·</span>
+            <span>13 Dec</span>
+            <span>·</span>
+            <Music className="w-3.5 h-3.5" />
+            <span>·</span>
+            <Flower2 className="w-3.5 h-3.5" />
+            <span>·</span>
+            <ImageIcon className="w-3.5 h-3.5" />
+            <span className="ml-auto" style={{ opacity: Math.min(1, stamp * 1.5) }}>
+              <Badge tone="rose">New</Badge>
+            </span>
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Beat 2: "Duove brings it together. Write a love letter, attach your song, tuck in a photo, and seal it
+// with flowers. It arrives like real mail."
 // The dashboard drops into 3D place on "Duove", the cursor clicks Love letters on "Write", the camera
-// zooms through the tile into a letter that types itself, then the song and the bouquet arrive on their words.
+// zooms through the tile into a letter that types itself, then the song, the photo and the bouquet arrive
+// on their words. On "arrives" the letter falls away and lands as Leo sees it: a sealed envelope.
 // On the whip it pans out to the left with motion blur.
 export function LetterScene({ whip }: { whip: number }) {
   const frame = useCurrentFrame();
@@ -236,7 +298,9 @@ export function LetterScene({ whip }: { whip: number }) {
   const typeBody = clamp01((frame - typeStart - 12) / Math.max(20, c.attach.start - typeStart - 14));
   const song = spring({ frame: frame - (c.attach.start - 3), fps, config: SNAP });
   const songPlay = clamp01((frame - c.song.start) / 120);
-  const flowersIn = spring({ frame: frame - (c.seal.start - 3), fps, config: SNAP });
+  // the wrap opens with the photo tucked in, then the flowers go in on "seal it with flowers"
+  const flowersIn = spring({ frame: frame - (c.photo.start - 3), fps, config: SNAP });
+  const photo = spring({ frame: frame - (c.photo.start + 6), fps, config: SNAP });
   const stemSpan = Math.max(STEMS.length * 3, c.flowers.end - c.seal.start);
   const stems = Math.max(0, Math.min(STEMS.length, Math.floor(((frame - c.seal.start + 2) / stemSpan) * STEMS.length) + 1));
   const send = spring({ frame: frame - (c.flowers.end - 4), fps, config: SNAP });
@@ -247,6 +311,11 @@ export function LetterScene({ whip }: { whip: number }) {
   const camS = 1 - clamp01(flowersIn) * 0.08;
   const h = (LETTER_H + 40 * Math.max(0, song) + SONG_H * Math.max(0, song) + 40 * Math.max(0, flowersIn) + FLOWERS_H * Math.max(0, flowersIn)) * LETTER_SCALE * camS;
   const letterTop = Math.max(1060 - h, Math.min(560 - h / 2, 190));
+
+  // "It arrives like real mail": the letter falls back, the envelope drops in, the seal stamps on "mail"
+  const away = spring({ frame: frame - (c.arrives.start - 6), fps, config: { damping: 20, stiffness: 150 } });
+  const drop = spring({ frame: frame - (c.arrives.start - 2), fps, config: SNAP });
+  const stamp = spring({ frame: frame - (c.mail.start - 4), fps, config: { damping: 12, stiffness: 260, mass: 0.7 } });
 
   // whip-pan out to the left, blurred along the move
   const whipX = -whip * 1400;
@@ -278,22 +347,37 @@ export function LetterScene({ whip }: { whip: number }) {
           </AbsoluteFill>
         )}
 
-        {frame >= c.click && (
+        {frame >= c.click && away < 0.99 && (
           <AbsoluteFill
             style={{
               transformOrigin: `${TARGET.x}px ${TARGET.y}px`,
-              transform: `scale(${0.3 + zoom * 0.7})`,
-              opacity: Math.min(1, zoom * 1.6),
+              transform: `scale(${0.3 + zoom * 0.7}) translate3d(0, ${away * 260}px, ${-away * 900}px) rotateX(${away * 28}deg)`,
+              opacity: Math.min(1, zoom * 1.6) * (1 - away),
               maskImage: "linear-gradient(to bottom, black 0, black 1040px, transparent 1110px)",
               WebkitMaskImage: "linear-gradient(to bottom, black 0, black 1040px, transparent 1110px)",
             }}
           >
             <div style={{ position: "absolute", inset: 0, transformOrigin: `50% ${letterTop}px`, transform: `scale(${camS})` }}>
               <AppScale top={letterTop} scale={LETTER_SCALE}>
-                <LetterView typeHead={typeHead} typeBody={typeBody} song={song} songPlay={songPlay} stems={stems} flowersIn={flowersIn} send={send} />
+                <LetterView typeHead={typeHead} typeBody={typeBody} song={song} songPlay={songPlay} photo={photo} stems={stems} flowersIn={flowersIn} send={send} />
               </AppScale>
             </div>
           </AbsoluteFill>
+        )}
+
+        {frame >= c.arrives.start - 2 && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              transform: `translateY(${(1 - drop) * -900}px) rotate(${(1 - drop) * -10}deg)`,
+              opacity: Math.min(1, drop * 2),
+            }}
+          >
+            <AppScale top={300} width={440} scale={1.7}>
+              <Envelope stamp={stamp} />
+            </AppScale>
+          </div>
         )}
       </Perspective>
 

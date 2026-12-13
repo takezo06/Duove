@@ -1,6 +1,6 @@
 # Duove launch video
 
-A 22-second, 60fps, 1080x1350 LinkedIn video for Duove, made with [Remotion](https://remotion.dev).
+A 34-second, 60fps, 1080x1350 LinkedIn video for Duove, made with [Remotion](https://remotion.dev).
 Everything in it is free to use commercially: the voice is [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)
 (Apache 2.0, runs on your machine) and the music is generated in code.
 

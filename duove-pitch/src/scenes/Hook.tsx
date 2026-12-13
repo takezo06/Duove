@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { Bell, Droplet, Mail, MessageCircle, Music, StickyNote, Utensils } from "lucide-react";
+import { Bell, Droplet, Mail, MessageCircle, MessageCircleQuestion, Music, StickyNote } from "lucide-react";
 import { Badge } from "../app/components/Card";
 import { Perspective } from "../components/Stage";
 import { SNAP, clamp01, useCues } from "../timing";
@@ -12,14 +12,14 @@ const APPS: { icon: Icon; name: string; line: string; x: number; y: number; r: n
   { icon: Droplet, name: "Period tracker", line: "Day 23, luteal", x: -230, y: -215, r: -7 },
   { icon: StickyNote, name: "Notes", line: "Things Leo likes", x: 235, y: -245, r: 6 },
   { icon: Music, name: "Music", line: "Our song, somewhere", x: -255, y: -15, r: 5 },
-  { icon: MessageCircle, name: "Messages", line: "Leo: dinner at 8?", x: 250, y: -40, r: -5, badge: "12 new" },
+  { icon: MessageCircle, name: "Messages", line: "Leo: dinner at 8?", x: 250, y: -40, r: -5, badge: "new" },
   { icon: Bell, name: "Reminders", line: "Anniversary in 9 days", x: -10, y: 165, r: 3, badge: "Overdue" },
 ];
 
-// ...and the parts no app holds
+// ...and the parts no app holds, each landing as the voice names it
 const GHOSTS: { icon: Icon; name: string; line: string; x: number; y: number; r: number }[] = [
-  { icon: Mail, name: "A letter in a drawer", line: "Not in any app", x: -230, y: 335, r: -4 },
-  { icon: Utensils, name: "Talks over dinner", line: "Not in any app", x: 235, y: 320, r: 5 },
+  { icon: Mail, name: "Not in any app", line: "A letter in a drawer", x: -225, y: 330, r: -4 },
+  { icon: MessageCircleQuestion, name: "Not in any app", line: "A question you meant to ask", x: 230, y: 345, r: 5 },
 ];
 
 const CENTER = { x: 540, y: 690 };
@@ -36,10 +36,10 @@ const SHARDS = [
 function AppCard({ icon: I, name, line, badge, ghost }: { icon: Icon; name: string; line: string; badge?: string; ghost?: boolean }) {
   return (
     <div
-      style={{ width: CARD.w, height: CARD.h }}
+      style={{ width: CARD.w, minHeight: CARD.h }}
       className={
         ghost
-          ? "rounded-2xl border-2 border-dashed border-neutral-700 p-6 flex flex-col justify-between"
+          ? "rounded-2xl border-2 border-dashed border-neutral-700 p-6 flex flex-col justify-between gap-3"
           : "rounded-2xl bg-neutral-900 border border-neutral-800 p-6 flex flex-col justify-between"
       }
     >
@@ -113,9 +113,9 @@ function Tossed({ enter, index, x, y, r, shatter, children }: { enter: number; i
   );
 }
 
-// Beat 1: "Your relationship lives in five different apps. Some of it lives in none."
-// The headline lands word by word; five app cards are tossed onto a pile on "five different apps",
-// two dashed cards (what no app holds) on "none", and on "Duove" the whole pile shatters.
+// Beat 1: "Your relationship lives in five apps. Some of it lives in none: a letter in a drawer, a question you meant to ask."
+// The headline lands word by word; five app cards are tossed onto a pile on "five apps", two dashed
+// cards (what no app holds) on "letter" and "question", the camera creeps in, and on "Duove" the pile shatters.
 export function Hook() {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -126,14 +126,17 @@ export function Hook() {
   const lines = [c.hookWords.slice(0, c.hookBreak), c.hookWords.slice(c.hookBreak)];
   const exit = clamp01((frame - c.shatter) / 22);
 
+  const push = 1 + Math.min(frame, c.shatter) / Math.max(1, c.shatter) * 0.05;
+
   return (
     <Perspective>
+      <div style={{ position: "absolute", inset: 0, transform: `scale(${push})`, transformOrigin: "50% 50%" }}>
       <div
         style={{ position: "absolute", top: 120, left: 70, right: 70, transform: `translate3d(0, ${-exit * exit * 260}px, ${exit * 300}px)`, opacity: 1 - exit }}
         className="text-center"
       >
         {lines.map((ws, li) => (
-          <p key={li} className={`text-[60px] font-bold leading-[1.12] tracking-tight ${li ? "text-neutral-400" : "text-white"}`}>
+          <p key={li} style={{ textWrap: "balance" }} className={`text-[60px] font-bold leading-[1.12] tracking-tight ${li ? "text-neutral-400" : "text-white"}`}>
             {ws.map((w, i) => {
               const s = spring({ frame: frame - w.start + 2, fps, config: SNAP });
               const hot = /^(five|none)$/i.test(w.word.replace(/[^a-z]/gi, ""));
@@ -158,14 +161,15 @@ export function Hook() {
 
       {APPS.map((a, i) => (
         <Tossed key={a.name} index={i} enter={c.five.start + i * spread - 4} x={a.x} y={a.y} r={a.r} shatter={c.shatter}>
-          <AppCard {...a} />
+          <AppCard {...a} badge={a.badge === "new" ? `${12 + Math.max(0, Math.floor((frame - c.five.start) / 40))} new` : a.badge} />
         </Tossed>
       ))}
       {GHOSTS.map((g, i) => (
-        <Tossed key={g.name} index={i + 5} enter={(i ? c.none.start : c.some.start) - 3} x={g.x} y={g.y} r={g.r} shatter={c.shatter}>
+        <Tossed key={g.line} index={i + 5} enter={(i ? c.asked.start : c.drawer.start) - 4} x={g.x} y={g.y} r={g.r} shatter={c.shatter}>
           <AppCard {...g} ghost />
         </Tossed>
       ))}
+      </div>
     </Perspective>
   );
 }

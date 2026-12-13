@@ -22,54 +22,63 @@ const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export type Cue = { start: number; end: number };
 
-// Every moment the picture syncs to, as frames, found by the word the voice says there
+// Every moment the picture syncs to, as frames, found by the word the voice says there.
+// `after` is a word index: the search starts past it, since some words come back ("letter", "question", "Duove").
 export function buildCues(t: Timeline) {
   const words = t.words.map((w) => ({ ...w, key: norm(w.word) }));
-  const at = (text: string, nth = 0): Cue & { index: number } => {
-    let seen = 0;
-    for (let i = 0; i < words.length; i++) {
-      if (words[i].key.startsWith(norm(text))) {
-        if (seen === nth) return { start: f(words[i].start), end: f(words[i].end), index: i };
-        seen++;
-      }
+  const at = (text: string, after = -1): Cue & { index: number } => {
+    for (let i = after + 1; i < words.length; i++) {
+      if (words[i].key.startsWith(norm(text))) return { start: f(words[i].start), end: f(words[i].end), index: i };
     }
-    throw new Error(`No word "${text}" (#${nth}) in voiceover-timestamps.json`);
+    throw new Error(`No word "${text}" after #${after} in voiceover-timestamps.json`);
   };
 
+  // where each beat starts
   const duove = at("duove");
-  const answer = at("answer");
-  const research = at("research");
-  const duove2 = at("duove", 1);
+  const answer = at("answer", duove.index);
+  const research = at("research", answer.index);
+  const duove2 = at("duove", research.index);
+  const none = at("none");
 
   const cues = {
     five: at("five"),
     apps: at("apps"),
     some: at("some"),
-    none: at("none"),
+    none,
+    drawer: at("letter", none.index),
+    asked: at("question", none.index),
     duove,
-    together: at("together"),
-    write: at("write"),
-    letter: at("letter"),
-    attach: at("attach"),
-    song: at("song"),
-    seal: at("seal"),
-    flowers: at("flowers"),
+    together: at("together", duove.index),
+    write: at("write", duove.index),
+    letter: at("letter", duove.index),
+    attach: at("attach", duove.index),
+    song: at("song", duove.index),
+    photo: at("tuck", duove.index),
+    seal: at("seal", duove.index),
+    flowers: at("flowers", duove.index),
+    arrives: at("arrives", duove.index),
+    mail: at("mail", duove.index),
     answer,
-    question: at("question"),
-    understand: at("understand"),
-    cycle: at("cycle"),
-    share: at("share"),
-    craving: at("craving"),
+    question: at("question", answer.index),
+    hidden: at("hidden", answer.index),
+    reply: at("reply", answer.index),
+    understand: at("understand", answer.index),
+    cycle: at("cycle", answer.index),
+    share: at("share", answer.index),
+    craving: at("craving", answer.index),
+    takeout: at("takeout", answer.index),
+    hug: at("hug", answer.index),
     research,
-    small: at("small"),
-    rituals: at("rituals"),
-    stronger: at("stronger"),
-    couples: at("couples"),
+    small: at("small", research.index),
+    rituals: at("rituals", research.index),
+    stronger: at("stronger", research.index),
+    couples: at("couples", research.index),
     duove2,
-    start: at("start"),
-    today: at("today"),
-    // the hook headline, word by word, split where the sentence ends
-    hookWords: words.slice(0, duove.index).map((w) => ({ word: w.word, start: f(w.start) })),
+    shared: at("shared", duove2.index),
+    start: at("start", duove2.index),
+    today: at("today", duove2.index),
+    // the hook headline, word by word, up to "none" (the cards say the rest), split where the sentence ends
+    hookWords: words.slice(0, none.index + 1).map((w) => ({ word: w.word, start: f(w.start) })),
     hookBreak: at("some").index,
   };
 
@@ -80,7 +89,16 @@ export function buildCues(t: Timeline) {
   const collapse = research.start - 8;
   const end = f(t.duration + OUTRO_HOLD);
 
-  return { ...cues, shatter, click, whip, collapse, end, whooshes: [shatter, whip, collapse, duove2.start - 4], clicks: [click] };
+  return {
+    ...cues,
+    shatter,
+    click,
+    whip,
+    collapse,
+    end,
+    whooshes: [shatter, cues.arrives.start - 6, whip, collapse, duove2.start - 4],
+    clicks: [click],
+  };
 }
 
 export type Cues = ReturnType<typeof buildCues>;

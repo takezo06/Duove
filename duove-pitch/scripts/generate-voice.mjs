@@ -9,7 +9,7 @@ const VOICE = "af_heart"; // warm, natural; Kokoro's best-rated voice
 const SPEED = "1.05";
 
 // How words the model can't guess are said: shown as written in the captions, spoken as these phonemes
-const PRONOUNCE = { Duove: "dˈuOv" }; // "DOO-ohv"
+const PRONOUNCE = { Duove: "dˈuwʌv" }; // "DOO-wuv": duo + love
 
 const scriptText = process.argv[2]?.replace(/\\n/g, "\n");
 if (!scriptText) {

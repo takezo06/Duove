@@ -22,7 +22,7 @@ function Pop({ at, children, className = "" }: { at: number; children: ReactNode
   );
 }
 
-// Beat 4: "Research links these small rituals to stronger couples. Duove. Start yours today."
+// Beat 4: "Research links these small rituals to stronger couples. Duove. A shared journal for two. Start yours today."
 // The claim lands word by word with its source, then lifts away for the logo lockup (logo turns in,
 // a light passes over the wordmark once) and the call to action on "Start".
 export function Outro() {
@@ -34,6 +34,7 @@ export function Outro() {
   const lift = spring({ frame: frame - (c.duove2.start - 6), fps, config: { damping: 20, stiffness: 160 } });
   const logo = spring({ frame: frame - (c.duove2.start - 4), fps, config: SNAP });
   const word = spring({ frame: frame - (c.duove2.start + 2), fps, config: SNAP });
+  const tag = spring({ frame: frame - (c.shared.start - 6), fps, config: SNAP });
   const cta = spring({ frame: frame - (c.start.start - 3), fps, config: SNAP });
   const url = spring({ frame: frame - (c.today.start), fps, config: SNAP });
   // one pass of light over the wordmark, left to right
@@ -95,7 +96,7 @@ export function Outro() {
           >
             Duove
           </h1>
-          <p className="mt-5 text-[36px] text-neutral-400" style={{ opacity: Math.min(1, word * 1.5), transform: `translateY(${(1 - word) * 30}px)` }}>
+          <p className="mt-5 text-[36px] text-neutral-400" style={{ opacity: Math.min(1, tag * 1.5), transform: `translateY(${(1 - tag) * 30}px)` }}>
             A shared journal for two
           </p>
           <div className="mt-16" style={{ opacity: Math.min(1, cta * 1.5), transform: `translateY(${(1 - cta) * 40}px) scale(${0.9 + cta * 0.1})` }}>
