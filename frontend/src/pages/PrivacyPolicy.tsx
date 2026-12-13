@@ -9,11 +9,11 @@ export function PrivacyPolicy() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="2026-11-01"
+      updated="2026-12-14"
       summary={
         <Bullets>
           <li>What you put in Duove is shared with your partner, and with nobody else on Duove.</li>
-          <li>No ads, no analytics, and your data is never sold.</li>
+          <li>No ads, no tracking across sites, and your data is never sold. Page visits are counted without cookies.</li>
           <li>Cycle logs are health data. Duove only collects them if you choose to track, and only shows them to your partner.</li>
           <li>You can delete your account from your profile at any time, and your data goes with it.</li>
         </Bullets>
@@ -76,8 +76,10 @@ export function PrivacyPolicy() {
           </li>
         </Bullets>
         <p>
-          Duove doesn't use analytics, advertising or tracking tools, and doesn't collect your location, your contacts or
-          anything from other apps.
+          To see which pages get used, Duove counts page visits with Vercel Web Analytics. It sets no cookies and stores
+          nothing on your device. It records the page's address (never what's on it), your browser, device type and
+          country, and links visits only within one day, so it can't recognize you over time. Duove doesn't use advertising
+          or tracking tools, and doesn't collect your location, your contacts or anything from other apps.
         </p>
       </Section>
 
@@ -114,7 +116,7 @@ export function PrivacyPolicy() {
         <Bullets>
           <li>Showing your partner what you share, and working out countdowns, predictions and notifications.</li>
           <li>Keeping accounts secure, sending account emails like password resets, and stopping abuse.</li>
-          <li>Finding and fixing problems.</li>
+          <li>Finding and fixing problems, and seeing which pages get used so we know what to improve.</li>
           <li>Answering you when you get in touch.</li>
         </Bullets>
         <p>
@@ -135,8 +137,8 @@ export function PrivacyPolicy() {
             can withdraw it at any time. That stops further use, but doesn't change what happened before.
           </li>
           <li>
-            <Term>Keeping Duove safe and working.</Term> Security records and fixing problems serve our legitimate interest in
-            a service that's safe to use.
+            <Term>Keeping Duove safe and working.</Term> Security records, fixing problems and counting page visits serve our
+            legitimate interest in a service that's safe to use and worth using.
           </li>
           <li>
             <Term>The law.</Term> When the law requires us to keep or share something.
@@ -174,7 +176,8 @@ export function PrivacyPolicy() {
             <a href="https://supabase.com/privacy" className={textLink}>Supabase's privacy policy</a>.
           </li>
           <li>
-            <Term>Vercel</Term> hosts the Duove website and sees your IP address when it delivers a page. Read{' '}
+            <Term>Vercel</Term> hosts the Duove website and sees your IP address when it delivers a page. It also counts page visits for us,
+            without cookies (see above). Read{' '}
             <a href="https://vercel.com/legal/privacy-policy" className={textLink}>Vercel's privacy policy</a>.
           </li>
           <li>

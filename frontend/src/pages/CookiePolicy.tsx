@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { inset, secondaryButton, textLink } from '../components/Card';
 import { Bullets, ContactEmail, LegalPage, Section } from '../components/Legal';
 import { openCookieSettings } from '../lib/consent';
@@ -32,7 +33,7 @@ export function CookiePolicy() {
   return (
     <LegalPage
       title="Cookie policy"
-      updated="2026-10-28"
+      updated="2026-12-14"
       summary={
         <>
           <Bullets>
@@ -97,8 +98,10 @@ export function CookiePolicy() {
 
       <Section id="not-used" title="What Duove doesn't use">
         <p>
-          No analytics, no advertising, no tracking pixels, no social media plugins and no fingerprinting. Duove doesn't
-          follow you around the web.
+          No analytics cookies, no advertising, no tracking pixels, no social media plugins and no fingerprinting. Duove
+          doesn't follow you around the web. It counts page visits with Vercel Web Analytics, which sets no cookies and
+          stores nothing in your browser; the{' '}
+          <Link to="/privacy#collect" className={textLink}>privacy policy</Link> explains what it records.
         </p>
       </Section>
 
