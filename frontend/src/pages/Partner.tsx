@@ -7,6 +7,10 @@ import { relationshipYear } from '../lib/relationshipYear';
 import { useAuth } from '../context/AuthContext';
 import { refreshRelationship, useMyProfile, useStats } from '../hooks/useShared';
 import { plural } from '../lib/plural';
+import { ordinal } from '../lib/ordinal';
+import { FILL_MS, prefersReducedMotion } from '../lib/celebrate';
+import { useInViewOnce } from '../hooks/useInViewOnce';
+import { HeartBurst } from '../components/HeartBurst';
 import { Avatar, Badge, BadgeBar, CardHeader, InlineBar, Stat, focusRing, iconClass, primaryButton, secondaryButton, surface } from '../components/Card';
 import {
   Loader2,
@@ -26,7 +30,29 @@ import {
 import { useOffline } from '../hooks/useOffline';
 
 const longDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-const ordinal = (n: number) => n + (['st', 'nd', 'rd'][((((n + 90) % 100) - 10) % 10) - 1] || 'th');
+
+// How far through the month, from monthsary to monthsary. Each visit the fill grows to today once
+// it's on screen and hearts pop from its end; more on the monthsary itself (DESIGN.md section 10).
+function MonthsaryBar({ progress, today }: { progress: number; today: boolean }) {
+  const [ref, seen] = useInViewOnce<HTMLDivElement>();
+  const reduce = prefersReducedMotion();
+  const fill = seen || reduce ? progress : 0;
+  return (
+    <div ref={ref} className="relative mt-4">
+      <div
+        className="h-1.5 rounded-full bg-neutral-800 overflow-hidden"
+        role="progressbar"
+        aria-label="Progress to next monthsary"
+        aria-valuenow={Math.round(progress * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div className="fill-grow h-full rounded-full bg-rose-500" style={{ width: `${fill * 100}%` }} />
+      </div>
+      {seen && !reduce && <HeartBurst count={today ? 10 : 6} delay={FILL_MS} style={{ left: `${progress * 100}%` }} />}
+    </div>
+  );
+}
 const monthDay = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
 // "1 year, 7 months" (or "12 days" in the first month)
@@ -461,7 +487,7 @@ export function Partner() {
           )}
         </section>
 
-        <section className={`${surface} p-6 text-center`}>
+        <section className={`${surface} p-6 text-center overflow-x-clip`}>
           {milestones ? (
             <Stat
               icon={<CalendarClock className={iconClass} aria-hidden />}
@@ -469,16 +495,7 @@ export function Partner() {
               value={monthDay(milestones.isMonthsary ? new Date() : milestones.nextMonthsary)}
               sub={milestones.isMonthsary ? 'Happy monthsary' : `Every month on day ${milestones.start.getDate()}`}
             >
-              <div
-                className="mt-4 h-1.5 rounded-full bg-neutral-800 overflow-hidden"
-                role="progressbar"
-                aria-label="Progress to next monthsary"
-                aria-valuenow={Math.round(monthProgress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="h-full rounded-full bg-rose-500" style={{ width: `${monthProgress * 100}%` }} />
-              </div>
+              <MonthsaryBar progress={monthProgress} today={milestones.isMonthsary} />
               {countdown(milestones.daysToMonthsary, milestones.isMonthsary)}
             </Stat>
           ) : (

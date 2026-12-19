@@ -1,8 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { phaseColors } from './cycle/constants';
 import { relationshipYear } from '../lib/relationshipYear';
+import { FILL_MS, claimToday, confettiAnniversary, confettiFrom, fillDelay, prefersReducedMotion } from '../lib/celebrate';
+import { ordinal } from '../lib/ordinal';
+import { useInViewOnce } from '../hooks/useInViewOnce';
+import { HeartBurst } from './HeartBurst';
 import { Avatar, Badge, BadgeBar, CardHeader, InlineBar, focusRing, iconClass, inset, primaryButton, surface } from './Card';
 import { plural } from '../lib/plural';
 import { categoryFor } from '../lib/cravingCategories';
@@ -74,6 +78,111 @@ const cravingsSkeleton = skeleton(
     ))}
   </div>
 );
+
+const yearWords = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+// The year together: a track from the last anniversary to the next. Each time the dashboard opens,
+// the fill grows to today once it's on screen and a heart pops at the marker (DESIGN.md section 10).
+// On a monthsary or the anniversary there are more hearts and, once that day, confetti.
+function YearTogether({ year }: { year: ReturnType<typeof relationshipYear> }) {
+  const [trackRef, seen] = useInViewOnce<HTMLDivElement>();
+  const monthsaryRef = useRef<HTMLDivElement>(null);
+  const reduce = prefersReducedMotion();
+  const fill = seen || reduce ? year.progress : 0;
+  const celebrate = seen && !reduce;
+  const { isAnniversary, isMonthsary } = year;
+
+  // The day has rolled over: on the anniversary yearNumber is already the new year
+  const years = year.yearNumber - 1;
+  const months = (year.yearNumber - 1) * 12 + year.monthOfYear - 1;
+
+  useEffect(() => {
+    if (!celebrate || (!isAnniversary && !isMonthsary)) return;
+    const id = setTimeout(() => {
+      if (isAnniversary) {
+        if (claimToday('anniversary')) confettiAnniversary();
+      } else if (monthsaryRef.current && claimToday('monthsary')) {
+        confettiFrom(monthsaryRef.current);
+      }
+    }, FILL_MS);
+    return () => clearTimeout(id);
+  }, [celebrate, isAnniversary, isMonthsary]);
+
+  return (
+    <div className="mt-8 pt-6 border-t border-neutral-800">
+      <CardHeader
+        icon={<Heart className={iconClass} aria-hidden />}
+        title={`Year ${year.yearNumber} together`}
+        badge={<Badge tone="neutral">Month {year.monthOfYear} of 12</Badge>}
+      />
+      {isAnniversary ? (
+        <>
+          <p className="text-lg font-semibold text-rose-400 mt-4">Happy {ordinal(years)} anniversary 🎉</p>
+          <p className="text-sm text-neutral-400 mt-1">
+            {yearWords[years - 1] ?? years} whole {years === 1 ? 'year' : 'years'} of you two. Here's to the next.
+          </p>
+        </>
+      ) : (
+        <p className="text-lg font-semibold text-white mt-4">
+          <span className="tabular-nums">{plural(year.daysToAnniversary, 'day')}</span> to your anniversary
+        </p>
+      )}
+
+      {/* Track from this year's anniversary to the next, one dot per monthsary */}
+      <div
+        ref={trackRef}
+        className="relative h-2 mt-6 rounded-full bg-neutral-800"
+        role="img"
+        aria-label={`Month ${year.monthOfYear} of year ${year.yearNumber}. ${plural(year.daysToAnniversary, 'day')} to your anniversary.`}
+      >
+        <div className="fill-grow absolute inset-y-0 left-0 rounded-full bg-rose-500" style={{ width: `${fill * 100}%` }} />
+        {year.monthsaries.map((t) => (
+          <span
+            key={t}
+            className={`fill-dot absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full ${t <= fill ? 'bg-rose-200' : 'bg-neutral-600'}`}
+            style={{ left: `${t * 100}%`, transitionDelay: `${fillDelay(t, year.progress)}ms` }}
+          />
+        ))}
+        <span
+          className="fill-grow absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-neutral-900 border-2 border-rose-500 flex items-center justify-center"
+          style={{ left: `${fill * 100}%` }}
+        >
+          <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" aria-hidden />
+        </span>
+        {celebrate && (
+          <HeartBurst count={isAnniversary ? 14 : isMonthsary ? 10 : 6} delay={FILL_MS} style={{ left: `${year.progress * 100}%` }} />
+        )}
+      </div>
+      <div className="flex justify-between mt-3 text-xs text-neutral-400">
+        <span>{shortDate(year.yearStart)}</span>
+        <span>Anniversary · {shortDate(year.yearEnd)}</span>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-3 mt-5">
+        <div ref={monthsaryRef} className={inset}>
+          <p className="text-sm text-neutral-400">Next monthsary</p>
+          <p className="text-white font-semibold mt-0.5">
+            {/* On the anniversary the headline celebrates, so this points at the next month */}
+            {isMonthsary && !isAnniversary ? (
+              <span className="text-rose-400">Today. Happy {ordinal(months)} monthsary</span>
+            ) : (
+              <>
+                {shortDate(year.nextMonthsary)}{' '}
+                <span className="text-neutral-400 font-normal">in {plural(year.daysToMonthsary, 'day')}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <div className={inset}>
+          <p className="text-sm text-neutral-400">Together since</p>
+          <p className="text-white font-semibold mt-0.5">
+            {year.start.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Tile({
   to,
@@ -171,7 +280,7 @@ export function BentoGrid() {
   return (
     <div className={grid}>
       {/* Greeting + year together */}
-      <section className={`${fullRow} ${surface} p-6 md:p-8`}>
+      <section className={`${fullRow} ${surface} p-6 md:p-8 overflow-x-clip`}>
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
           <div className="flex -space-x-4">
             {/* Blank circles until the names land */}
@@ -215,72 +324,7 @@ export function BentoGrid() {
           </div>
         )}
 
-        {year && (
-          <div className="mt-8 pt-6 border-t border-neutral-800">
-            <CardHeader
-              icon={<Heart className={iconClass} aria-hidden />}
-              title={`Year ${year.yearNumber} together`}
-              badge={<Badge tone="neutral">Month {year.monthOfYear} of 12</Badge>}
-            />
-            <p className="text-lg font-semibold text-white mt-4">
-              {year.isAnniversary ? (
-                <span className="text-rose-400">Happy anniversary, today's the day</span>
-              ) : (
-                <>
-                  <span className="tabular-nums">{plural(year.daysToAnniversary, 'day')}</span> to your anniversary
-                </>
-              )}
-            </p>
-
-            {/* Track from this year's anniversary to the next, one dot per monthsary */}
-            <div
-              className="relative h-2 mt-6 rounded-full bg-neutral-800"
-              role="img"
-              aria-label={`Month ${year.monthOfYear} of year ${year.yearNumber}. ${plural(year.daysToAnniversary, 'day')} to your anniversary.`}
-            >
-              <div className="absolute inset-y-0 left-0 rounded-full bg-rose-500" style={{ width: `${year.progress * 100}%` }} />
-              {year.monthsaries.map((t) => (
-                <span
-                  key={t}
-                  className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full ${t <= year.progress ? 'bg-rose-200' : 'bg-neutral-600'}`}
-                  style={{ left: `${t * 100}%` }}
-                />
-              ))}
-              <span
-                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-neutral-900 border-2 border-rose-500 flex items-center justify-center"
-                style={{ left: `${year.progress * 100}%` }}
-              >
-                <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400" aria-hidden />
-              </span>
-            </div>
-            <div className="flex justify-between mt-3 text-xs text-neutral-400">
-              <span>{shortDate(year.yearStart)}</span>
-              <span>Anniversary · {shortDate(year.yearEnd)}</span>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3 mt-5">
-              <div className={inset}>
-                <p className="text-sm text-neutral-400">Next monthsary</p>
-                <p className="text-white font-semibold mt-0.5">
-                  {year.isMonthsary ? (
-                    <span className="text-rose-400">Today. Happy monthsary</span>
-                  ) : (
-                    <>
-                      {shortDate(year.nextMonthsary)}{' '}
-                      <span className="text-neutral-400 font-normal">in {plural(year.daysToMonthsary, 'day')}</span>
-                    </>
-                  )}
-                </p>
-              </div>
-              <div className={inset}>
-                <p className="text-sm text-neutral-400">Together since</p>
-                <p className="text-white font-semibold mt-0.5">
-                  {year.start.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+        {year && <YearTogether year={year} />}
       </section>
 
       {/* Daily question */}

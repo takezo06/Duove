@@ -113,3 +113,39 @@
 @media (prefers-reduced-motion: reduce) {
   .polaroid-glow::after { animation: none; opacity: 0.8; }
 }
+
+/* Progress celebration (dashboard year track and Partner monthsary bar only, see DESIGN.md section 10):
+   the fill grows from 0 to today in 900ms (ease-out cubic, matched by fillDelay in lib/celebrate.ts),
+   then a heart pops at the end of the fill with a little wobble and small hearts float up and fade.
+   Done about 1.6s after it starts. */
+.fill-grow {
+  transition-property: width, left;
+  transition-duration: 900ms;
+  transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+}
+.fill-dot {
+  transition: background-color 150ms ease-out;
+}
+@keyframes heart-pop {
+  0% { opacity: 0; transform: translateY(0) scale(0.2); }
+  18% { opacity: 1; transform: translateY(-10px) scale(1.25) rotate(-8deg); }
+  34% { transform: translateY(-12px) scale(0.92) rotate(6deg); }
+  50% { transform: translateY(-13px) scale(1.06) rotate(-3deg); }
+  64% { opacity: 1; transform: translateY(-14px) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(-20px) scale(0.9); }
+}
+.animate-heart-pop {
+  animation: heart-pop 700ms ease-out both;
+}
+@keyframes heart-float {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--heart-x), var(--heart-y)) rotate(var(--heart-r)) scale(1); }
+}
+.animate-heart-float {
+  animation: heart-float 640ms cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fill-grow, .fill-dot { transition: none; }
+  .animate-heart-pop, .animate-heart-float { animation: none; opacity: 0; }
+}
