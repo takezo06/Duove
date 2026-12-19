@@ -23,10 +23,12 @@
 - Tuck a photo into the flowers. Photos shrink to a square on your device and live in a private bucket behind short-lived signed links.
 - Attach a Spotify song that plays inside the letter (only after you allow Spotify in the cookie settings).
 - The letters page is a desk: the latest letter is open, recent letters sit beside it, and every letter is kept in an envelope box that loads as you scroll.
+- Every letter from your partner opens from its envelope. One you've already read stays shut for a moment, then opens by itself (tap it to skip the wait).
 - Letters you've loaded can be read offline.
 
 ### Daily question
 - One question a day for both of you, drawn from 210+ questions across relationship categories. You can bias it toward a category you like, or skip a question nobody has answered yet.
+- Each new question is dealt like a card: the pile squares up and the question is cut out and dropped on top.
 - Answers stay face down until you've both answered, then they're revealed together. The backend enforces this, so a partner's answer can't be read early.
 - A history page with everything you've answered together.
 
@@ -49,11 +51,15 @@
 
 ### The rest
 - **Dashboard:** a bento grid with your year together, today's question, cravings, the cycle phase and your newest letter. Each card fills in as its data arrives.
+- **Celebrations:** the year track on the dashboard and the monthsary bar on the Partner page fill up to today when you open them, then hearts pop at the end. On a monthsary there's a small burst of confetti, and on your anniversary it covers the whole screen and the dashboard wishes you a happy anniversary.
 - **Partner:** pair with an invite code, and see a live counter of your time together (from your anniversary once it has passed).
 - **Notifications page:** a day-by-day timeline of what your partner did, with an unread count in the sidebar.
 - **Profile:** photo, name, password reset, your relationship, cycle settings, notifications, and account deletion (which also deletes your photos).
 - **Installable app (PWA):** add Duove to your home screen. The app's own files are cached, so it opens offline.
+- **Page changes:** each page fades in and rises a little, header first, and the sidebar's highlight glides to the new item.
 - **Privacy:** a privacy policy, terms and a cookie policy. Optional storage (faster loading, Spotify) waits for consent. Visit counting is cookieless.
+
+Every animation stops or turns into a simple fade when your device asks for reduced motion.
 
 ---
 
@@ -65,6 +71,7 @@
 | Tailwind CSS 3 | One function per resource, plus `_shared/` helpers | Supabase Auth |
 | React Router 7, Axios | Web Push with VAPID keys (`web-push`) | Supabase Storage (private buckets) |
 | vite-plugin-pwa (Workbox) | Spotify Web API | |
+| canvas-confetti (loaded only when needed) | | |
 | Vercel hosting and Web Analytics | | |
 
 The browser reads and writes through the edge functions. RLS blocks direct access to everything that's shared between partners.
@@ -75,16 +82,17 @@ The browser reads and writes through the edge functions. RLS blocks direct acces
 
 ```
 duove/
+├── .github/workflows/ci.yml  # Lint, type-check, build; deploys the Edge Functions from main
 ├── frontend/
 │   ├── src/
 │   │   ├── pages/           # One file per route
 │   │   ├── components/      # Card.tsx holds the design system primitives
-│   │   ├── lib/             # Helpers: cache, consent, cycle math, push, photos
-│   │   ├── hooks/
+│   │   ├── lib/             # Helpers: cache, consent, cycle math, push, photos, API errors, celebrations
+│   │   ├── hooks/           # Data hooks, plus useInViewOnce and usePageLanded for the animations
 │   │   └── context/
 │   ├── public/              # Icons, logo, push-sw.js (push handlers for the service worker)
 │   ├── preview/             # The real app with Supabase and the backend faked (npm run preview:mock)
-│   ├── scripts/             # *.check.ts sanity checks for pure logic
+│   ├── scripts/             # *.check.ts sanity checks for pure logic (node scripts/<name>.check.ts)
 │   ├── DESIGN.md            # The design system: colors, type, spacing, components, copy
 │   └── vercel.json          # SPA rewrites, security headers and CSP
 ├── duove-backend/
@@ -92,7 +100,7 @@ duove/
 │   │   ├── schema.sql       # The full schema
 │   │   └── YYYY-MM-DD_*.sql # Migrations, run in date order
 │   └── supabase/functions/
-│       ├── _shared/         # auth, cors, clients, letter photos, push sender
+│       ├── _shared/         # auth, cors, clients, letter photos, push sender, shared row types
 │       ├── account/         # Delete your account
 │       ├── contraception/   # Methods and events
 │       ├── cravings/        # Board, toggle, delete
@@ -102,7 +110,7 @@ duove/
 │       ├── notifications/   # Feed, unread count, mark read
 │       ├── profile/         # Read and update your profile
 │       ├── push/            # Subscribe, unsubscribe, per-event switches, public key
-│       ├── qa/              # Today's question, answers, history, skip, categories
+│       ├── qa/              # Today's question, answers, history, skip, categories (day.check.mts tests the daily pick)
 │       └── relationships/   # Invite, join, stats, anniversary, leave
 └── setup-env.sh             # Writes the two env files interactively
 ```
@@ -112,8 +120,9 @@ duove/
 ## Getting started
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22 (the version CI and Vercel use)
 - A Supabase project, and the Supabase CLI
+- Deno 2, if you want to lint and type-check the Edge Functions locally
 - A Spotify developer app (for song search)
 
 ### 1. Clone
@@ -133,7 +142,15 @@ Run `./setup-env.sh`, or create the files yourself (see below).
 cd duove-backend
 supabase functions deploy
 ```
-Or run them locally with `supabase functions serve --env-file .env`. Pushing to GitHub does not deploy functions: deploy again after changing one.
+Or run them locally with `supabase functions serve --env-file .env`. After the first setup, CI deploys them whenever a change to them reaches `main` (see Deployment).
+
+To check them the way CI does:
+```
+cd duove-backend/supabase/functions
+deno lint
+deno check */index.ts
+deno run qa/day.check.mts
+```
 
 ### 5. Frontend
 ```
@@ -141,6 +158,7 @@ cd frontend
 npm install
 npm run dev            # http://localhost:5173
 npm run preview:mock   # http://localhost:5199, no backend needed (?scenario=default|empty|returning|unpaired)
+npm run lint           # ESLint, must pass in CI
 npm run build          # Type-check and build
 ```
 
@@ -188,6 +206,9 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ## Changelog
 
 ### December 2026
+- **Celebrations:** the year track and the monthsary bar fill up to today, hearts pop at the end, and confetti marks a monthsary and the anniversary (once a day each).
+- **Motion:** pages fade in on every change with the sidebar highlight gliding along, each new daily question is dealt like a card, and letters from your partner open from their envelope on the desk. All of it respects reduced motion.
+- **Clean checks:** the frontend and the Edge Functions now pass lint and type-checks with no `any`, Node is pinned to 22, and build files no longer land next to the Vite config.
 - **CI/CD:** every pull request is linted, type-checked and built, frontend and backend, and `main` only takes a merge once that passes. Edge Functions deploy from `main` on their own.
 - **Push notifications** for letters, cravings, the daily question and pairing, with a switch per event, an iPhone Home Screen guide, and generic lock-screen copy.
 - **New logo:** a D and a heart that share one baseline and read as a dove. The home-screen icons sit on a wine tile.
