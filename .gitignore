@@ -11,3 +11,6 @@ graphify-out/
 
 # Reference APKs (large, third-party)
 flo-apk/
+
+# Launch video project: kept on this machine only
+duove-pitch/
