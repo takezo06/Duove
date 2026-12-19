@@ -13,6 +13,13 @@ const MAX_STEMS = 12;
 
 // A bouquet is its stems in the order they were added, a wrap and the seed that places them.
 // undefined/null means no flowers; anything else malformed is rejected rather than half-saved.
+// The parts of Spotify's search response the song picker uses
+interface SpotifySearch {
+  tracks?: {
+    items: { id: string; name: string; artists: { name: string }[]; album: { images: { url: string }[] } }[];
+  };
+}
+
 function cleanBouquet(v: unknown): { ok: true; value: unknown } | { ok: false } {
   if (v === undefined || v === null) return { ok: true, value: null };
   if (typeof v !== "object" || Array.isArray(v)) return { ok: false };
@@ -173,11 +180,11 @@ serve(async (req) => {
       headers: { Authorization: `Bearer ${spotifyData.access_token}` }
     });
     if (!searchRes.ok) return json({ error: "Song search is unavailable right now" }, 502);
-    const searchData = await searchRes.json();
-    const tracks = searchData.tracks?.items.map((item: any) => ({
+    const searchData: SpotifySearch = await searchRes.json();
+    const tracks = searchData.tracks?.items.map((item) => ({
       id: item.id,
       name: item.name,
-      artist: item.artists.map((a: any) => a.name).join(", "),
+      artist: item.artists.map((a) => a.name).join(", "),
       albumArt: item.album.images[0]?.url || "",
     })) || [];
     return json(tracks);

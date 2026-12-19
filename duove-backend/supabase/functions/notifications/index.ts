@@ -2,6 +2,17 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
+import { partnerOf, type ActiveRelationship } from "../_shared/types.ts";
+
+// One entry in the notifications list, built from a craving or a letter
+interface FeedItem {
+  id: string;
+  type: "craving_added" | "craving_fulfilled" | "letter_received";
+  message: string;
+  created_at: string;
+  link: string;
+  reference_id: string;
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
@@ -25,9 +36,7 @@ serve(async (req) => {
     return data;
   }
 
-  function getPartnerId(rel: any) {
-    return rel.user_id === userId ? rel.partner_id : rel.user_id;
-  }
+  const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/notifications/, "").replace(/\/+$/, "") || "/";
@@ -74,7 +83,7 @@ serve(async (req) => {
     ]);
     const partnerDisplay = partnerProfile?.display_name || "Your partner";
 
-    const notifications = [];
+    const notifications: FeedItem[] = [];
     cravings?.forEach((c) => {
       notifications.push({
         id: `craving_${c.id}`,

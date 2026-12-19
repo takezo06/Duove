@@ -25,6 +25,12 @@ function isKey(v: unknown): v is string {
   return typeof v === "string" && v.length > 0 && v.length <= MAX_KEY;
 }
 
+// What a browser sends when it subscribes; every field is checked before use
+interface SubscriptionBody {
+  endpoint?: unknown;
+  keys?: { p256dh?: unknown; auth?: unknown } | null;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
@@ -63,16 +69,16 @@ serve(async (req) => {
   // POST /push/subscribe: this device gets pushes for the caller. If another account on this browser used the
   // same endpoint, the row moves to the caller.
   if (path === "/subscribe" && req.method === "POST") {
-    const body = await req.json().catch(() => null);
+    const body: SubscriptionBody | null = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Invalid request body" }, 400);
-    const keys = (body as any).keys;
-    if (!isEndpoint((body as any).endpoint) || !keys || typeof keys !== "object" || !isKey(keys.p256dh) || !isKey(keys.auth)) {
+    const keys = body.keys;
+    if (!isEndpoint(body.endpoint) || !keys || typeof keys !== "object" || !isKey(keys.p256dh) || !isKey(keys.auth)) {
       return json({ error: "That device couldn't be saved for notifications. Try turning them on again." }, 400);
     }
     const { error } = await admin
       .from("push_subscriptions")
       .upsert(
-        { user_id: userId, endpoint: (body as any).endpoint, p256dh: keys.p256dh, auth: keys.auth },
+        { user_id: userId, endpoint: body.endpoint, p256dh: keys.p256dh, auth: keys.auth },
         { onConflict: "endpoint" },
       );
     if (error) return failed(error);
@@ -81,14 +87,14 @@ serve(async (req) => {
 
   // POST /push/unsubscribe: stop pushes to this device for the caller
   if (path === "/unsubscribe" && req.method === "POST") {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== "object" || !isEndpoint((body as any).endpoint)) {
+    const body: SubscriptionBody | null = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || !isEndpoint(body.endpoint)) {
       return json({ error: "Invalid request body" }, 400);
     }
     const { error } = await admin
       .from("push_subscriptions")
       .delete()
-      .eq("endpoint", (body as any).endpoint)
+      .eq("endpoint", body.endpoint)
       .eq("user_id", userId);
     if (error) return failed(error);
     return json({ ok: true });

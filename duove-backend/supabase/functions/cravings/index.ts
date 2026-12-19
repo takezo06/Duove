@@ -18,7 +18,7 @@ serve(async (req) => {
 
   const url = new URL(req.url);
   // Remove /cravings prefix; default to "/"
-  let path = url.pathname.replace(/^\/cravings/, "").replace(/\/+$/, "") || "/";
+  const path = url.pathname.replace(/^\/cravings/, "").replace(/\/+$/, "") || "/";
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });

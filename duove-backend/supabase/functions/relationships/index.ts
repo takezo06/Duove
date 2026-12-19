@@ -4,6 +4,7 @@ import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
 import { removeLetterPhotos } from "../_shared/letterPhotos.ts";
 import { notify } from "../_shared/push.ts";
+import { partnerOf, type ActiveRelationship } from "../_shared/types.ts";
 
 // ---------- Pairing helpers ----------
 // deno-lint-ignore no-explicit-any
@@ -43,7 +44,7 @@ function alreadyPaired(message: string): Response {
 
 // ---------- Duration helpers ----------
 function formatDuration(startDate: Date, endDate: Date): string {
-  let diffMs = endDate.getTime() - startDate.getTime();
+  const diffMs = endDate.getTime() - startDate.getTime();
   if (diffMs < 0) return '0 seconds';
   const totalSeconds = Math.floor(diffMs / 1000);
   const totalMinutes = Math.floor(totalSeconds / 60);
@@ -103,7 +104,7 @@ serve(async (req) => {
 
   const url = new URL(req.url);
   // Path: /relationships/stats -> /stats, etc.
-  let path = url.pathname
+  const path = url.pathname
     .replace(/^\/api/, "")
     .replace(/^\/relationships/, "")
     .replace(/\/+$/, "") || "/";
@@ -118,9 +119,7 @@ serve(async (req) => {
     return data;
   }
 
-  function getPartnerId(rel: any) {
-    return rel.user_id === userId ? rel.partner_id : rel.user_id;
-  }
+  const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
   // GET /relationships/stats
   if (path === "/stats" && req.method === "GET") {
@@ -193,7 +192,7 @@ serve(async (req) => {
 
     if (anniversaryDate) {
       // Last anniversary
-      let lastAnniversary = new Date(anniversaryDate);
+      const lastAnniversary = new Date(anniversaryDate);
       while (lastAnniversary > now) {
         lastAnniversary.setFullYear(lastAnniversary.getFullYear() - 1);
       }
@@ -212,7 +211,7 @@ serve(async (req) => {
       }
 
       // Next anniversary
-      let next = new Date(anniversaryDate);
+      const next = new Date(anniversaryDate);
       next.setFullYear(now.getFullYear());
       if (next < now) {
         next.setFullYear(now.getFullYear() + 1);
@@ -438,7 +437,7 @@ serve(async (req) => {
       .delete()
       .eq("id", relationship?.id);
     if (error) return serverError("leave", error);
-    return new Response(JSON.stringify({ message: "Relationship deleted" }), {
+    return new Response(JSON.stringify({ message: "ActiveRelationship deleted" }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
