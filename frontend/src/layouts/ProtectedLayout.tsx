@@ -3,6 +3,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/auth';
 import { Sidebar } from '../components/Sidebar';
 import { OfflineNotice } from '../components/OfflineNotice';
+import { PageTransition } from '../components/PageTransition';
 import { Heart } from 'lucide-react';
 
 const LOADING_MESSAGES = [
@@ -93,7 +94,9 @@ export function ProtectedLayout() {
       <Sidebar />
       <main className="flex-1 overflow-y-auto p-4 md:p-6">
         <OfflineNotice />
-        <Outlet />
+        <PageTransition>
+          <Outlet />
+        </PageTransition>
       </main>
     </div>
   );

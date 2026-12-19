@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { Category } from '../lib/cravingCategories';
+import { usePageLanded } from '../hooks/usePageLanded';
 
 // Shared visual vocabulary for Duove pages (dashboard, partner, ...)
 export const focusRing =
@@ -113,12 +114,15 @@ export function Seal({ name, partner, className = '' }: { name: string; partner:
 // out underneath, the last one slightly askew (half as much from md up, where the card is wide).
 // Drawn with borders and contrast (never a shadow) and still, except on the Daily Q&A: there
 // `shuffleKey` (the question's id) plays the cut-and-pop each time a different card lands on top
-// (the pile squares up, the top card is cut out and dropped back on). `className` pads the top card.
+// (the pile squares up, the top card is cut out and dropped back on). The cut-and-pop waits for the
+// page entrance to land (usePageLanded). `className` pads the top card.
 export function Deck({ className = '', shuffleKey, children }: { className?: string; shuffleKey?: string; children: ReactNode }) {
   const far = useRef<HTMLDivElement>(null);
   const near = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const shuffles = shuffleKey !== undefined;
+  const landed = usePageLanded();
+  const play = shuffles && landed;
 
   // A new key replays the animation on the same elements, so focus inside the card (Skip) stays put.
   // The first key just adds the classes, which starts it.
@@ -138,9 +142,9 @@ export function Deck({ className = '', shuffleKey, children }: { className?: str
 
   return (
     <div className="relative pb-6">
-      <div ref={far} aria-hidden className={`absolute inset-x-6 md:inset-x-10 top-0 bottom-6 translate-y-6 rotate-1 md:rotate-[0.5deg] rounded-2xl bg-neutral-800 border border-neutral-700 ${shuffles ? 'animate-deck-square-far' : ''}`} />
-      <div ref={near} aria-hidden className={`absolute inset-x-3 md:inset-x-5 top-0 bottom-6 translate-y-3 rounded-2xl bg-neutral-900 border border-neutral-700 ${shuffles ? 'animate-deck-square-near' : ''}`} />
-      <div ref={top} className={`relative ${surface} ${className} ${shuffles ? 'animate-deck-cut' : ''}`}>{children}</div>
+      <div ref={far} aria-hidden className={`absolute inset-x-6 md:inset-x-10 top-0 bottom-6 translate-y-6 rotate-1 md:rotate-[0.5deg] rounded-2xl bg-neutral-800 border border-neutral-700 ${play ? 'animate-deck-square-far' : ''}`} />
+      <div ref={near} aria-hidden className={`absolute inset-x-3 md:inset-x-5 top-0 bottom-6 translate-y-3 rounded-2xl bg-neutral-900 border border-neutral-700 ${play ? 'animate-deck-square-near' : ''}`} />
+      <div ref={top} className={`relative ${surface} ${className} ${play ? 'animate-deck-cut' : ''} ${shuffles && !landed ? 'opacity-0' : ''}`}>{children}</div>
     </div>
   );
 }

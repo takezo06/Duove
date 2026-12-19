@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { forgetPushOnSignOut } from '../lib/push';
+import { prefersReducedMotion } from '../lib/celebrate';
 import axios from 'axios';
 import { useAuth } from '../context/auth';
 import { useMyProfile } from '../hooks/useShared';
@@ -173,6 +174,46 @@ export function Sidebar() {
   const currentWidth = isCollapsed ? MIN_WIDTH : width;
   const showText = currentWidth >= 120;
 
+  // ---- Active highlight ----
+  // One highlight for the active nav item: it glides between items on navigation
+  const listRef = useRef<HTMLDivElement>(null);
+  const [hl, setHl] = useState({ top: 0, left: 0, width: 0, height: 0, visible: false, glide: false });
+  const lastShowText = useRef(showText);
+
+  // Measures the active link. Glides only when asked, and never across a collapse/expand
+  const measureHighlight = useCallback(
+    (allowGlide: boolean) => {
+      const list = listRef.current;
+      if (!list) return;
+      const a = list.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!a) {
+        setHl((h) => ({ ...h, visible: false, glide: false }));
+        return;
+      }
+      const next = { top: a.offsetTop, left: a.offsetLeft, width: a.offsetWidth, height: a.offsetHeight };
+      const sameMode = lastShowText.current === showText;
+      lastShowText.current = showText;
+      setHl((h) => ({
+        ...next,
+        visible: true,
+        glide: allowGlide && h.visible && sameMode && !prefersReducedMotion(),
+      }));
+    },
+    [showText]
+  );
+
+  useLayoutEffect(() => {
+    measureHighlight(true);
+  }, [location.pathname, showText, measureHighlight]);
+
+  // While the sidebar width animates or is dragged, the highlight follows instantly
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !listRef.current) return;
+    const observer = new ResizeObserver(() => measureHighlight(false));
+    observer.observe(listRef.current);
+    return () => observer.disconnect();
+  }, [measureHighlight]);
+
   // ---- Drag handlers (disabled on mobile) ----
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isMobile) return;
@@ -327,49 +368,65 @@ export function Sidebar() {
         </div>
 
         <nav aria-label="Main" className={`flex-1 pb-4 overflow-y-auto overflow-x-hidden ${showText ? 'px-3' : 'px-2'}`}>
-          {navGroups.map((group, gi) => (
-            <div key={gi} className={gi > 0 ? 'mt-6' : ''}>
-              {group.label &&
-                (showText ? (
-                  <p className="px-3 mb-2 text-xs font-medium text-neutral-500">{group.label}</p>
-                ) : (
-                  <div className="mx-auto mb-3 w-6 border-t border-neutral-800" aria-hidden />
-                ))}
-              <ul className="space-y-1">
-                {group.items.map(({ icon: Icon, label, path }) => {
-                  const active = isActive(path);
-                  const badge = path === '/notifications' && unreadCount > 0 ? (unreadCount > 9 ? '9+' : String(unreadCount)) : null;
-                  return (
-                    <li key={path}>
-                      <Link
-                        to={path}
-                        aria-current={active ? 'page' : undefined}
-                        aria-label={showText ? undefined : badge ? `${label}, ${badge} unread` : label}
-                        onMouseEnter={(e) => shouldShowTooltips && handleMouseEnter(label, e)}
-                        onMouseLeave={handleMouseLeave}
-                        className={`flex items-center h-10 rounded-xl text-sm font-medium transition ${focusRing}
-                          ${showText ? 'gap-3 px-3' : 'justify-center'}
-                          ${active ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
-                      >
-                        <span className="relative shrink-0">
-                          <Icon className={`w-5 h-5 ${active ? 'text-rose-400' : ''}`} aria-hidden />
-                          {badge && !showText && (
-                            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-neutral-900" aria-hidden />
-                          )}
-                        </span>
-                        {showText && <span className="flex-1 truncate">{label}</span>}
-                        {badge && showText && (
-                          <span className="min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
-                            {badge}
+          <div ref={listRef} className="relative">
+            {/* One highlight for the active item: it glides to the new item on navigation (DESIGN.md section 10) */}
+            <span
+              aria-hidden
+              className="absolute left-0 top-0 rounded-xl bg-neutral-800 pointer-events-none"
+              style={{
+                width: hl.width,
+                height: hl.height,
+                transform: `translate(${hl.left}px, ${hl.top}px)`,
+                opacity: hl.visible ? 1 : 0,
+                transition: hl.glide
+                  ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out'
+                  : 'opacity 150ms ease-out',
+              }}
+            />
+            {navGroups.map((group, gi) => (
+              <div key={gi} className={gi > 0 ? 'mt-6' : ''}>
+                {group.label &&
+                  (showText ? (
+                    <p className="px-3 mb-2 text-xs font-medium text-neutral-500">{group.label}</p>
+                  ) : (
+                    <div className="mx-auto mb-3 w-6 border-t border-neutral-800" aria-hidden />
+                  ))}
+                <ul className="space-y-1">
+                  {group.items.map(({ icon: Icon, label, path }) => {
+                    const active = isActive(path);
+                    const badge = path === '/notifications' && unreadCount > 0 ? (unreadCount > 9 ? '9+' : String(unreadCount)) : null;
+                    return (
+                      <li key={path}>
+                        <Link
+                          to={path}
+                          aria-current={active ? 'page' : undefined}
+                          aria-label={showText ? undefined : badge ? `${label}, ${badge} unread` : label}
+                          onMouseEnter={(e) => shouldShowTooltips && handleMouseEnter(label, e)}
+                          onMouseLeave={handleMouseLeave}
+                          className={`relative flex items-center h-10 rounded-xl text-sm font-medium transition ${focusRing}
+                            ${showText ? 'gap-3 px-3' : 'justify-center'}
+                            ${active ? 'text-white' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
+                        >
+                          <span className="relative shrink-0">
+                            <Icon className={`w-5 h-5 ${active ? 'text-rose-400' : ''}`} aria-hidden />
+                            {badge && !showText && (
+                              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-neutral-900" aria-hidden />
+                            )}
                           </span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+                          {showText && <span className="flex-1 truncate">{label}</span>}
+                          {badge && showText && (
+                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
+                              {badge}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
         </nav>
 
         {/* Account: card opens Profile, icon signs out */}
