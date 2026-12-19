@@ -6,7 +6,7 @@ export const PUSH_KINDS: PushKind[] = ["letter", "craving_added", "craving_fulfi
 
 // Lock screen copy is generic. Nothing the partner wrote goes in a push.
 const TEXT: Record<PushKind, { body: (name: string) => string; url: string }> = {
-  letter: { body: (n) => `${n} sent you a letter`, url: "/love-letters" },
+  letter: { body: (n) => `${n} sent you a letter`, url: "/letters" },
   craving_added: { body: (n) => `${n} added a craving`, url: "/cravings" },
   craving_fulfilled: { body: (n) => `${n} fulfilled your craving`, url: "/cravings" },
   qa_answered: { body: (n) => `${n} answered today's question`, url: "/qa" },
