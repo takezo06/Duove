@@ -3,6 +3,7 @@ import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
 import { answerWindow, answersFor, clock, pickQuestion } from "./day.mts";
+import { notify } from "../_shared/push.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -186,6 +187,11 @@ serve(async (req) => {
           .single(),
       );
       const bothAnswered = answers.length > 0;
+      await notify(admin, {
+        to: getPartnerId(rel),
+        from: userId,
+        kind: bothAnswered ? "qa_revealed" : "qa_answered",
+      });
       return json({
         answer,
         bothAnswered,

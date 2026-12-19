@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
+import { notify } from "../_shared/push.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
@@ -76,6 +77,7 @@ serve(async (req) => {
       .single();
 
     if (error) return json({ error: "Couldn't save this craving" }, 500);
+    await notify(admin, { to: partnerId, from: userId, kind: "craving_added" });
     return json(data, 201);
   }
 
@@ -87,7 +89,7 @@ serve(async (req) => {
     const cravingId = path.split("/")[1];
     const { data: existing } = await admin
       .from("cravings")
-      .select("fulfilled")
+      .select("fulfilled, user_id")
       .eq("id", cravingId)
       .eq("relationship_id", relationship.id)
       .maybeSingle();
@@ -104,6 +106,9 @@ serve(async (req) => {
       .select()
       .single();
 
+    if (data && !existing.fulfilled && existing.user_id !== userId) {
+      await notify(admin, { to: existing.user_id, from: userId, kind: "craving_fulfilled" });
+    }
     return json(data);
   }
 
