@@ -50,6 +50,14 @@ export function LoveLetters() {
   const [composing, setComposing] = useState(Boolean(compose));
   const [attempt, setAttempt] = useState(0);
   const reader = useRef<HTMLElement>(null);
+  // A letter from your partner still comes in its envelope after it's been read: picking it shows the
+  // envelope shut for a beat, plays it open, then swaps in the letter
+  const [unwrap, setUnwrap] = useState<{ id: string; open: boolean } | null>(null);
+  const unwrapTimers = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = unwrapTimers.current;
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -108,6 +116,7 @@ export function LoveLetters() {
 
   // A letter written to you stays sealed until you tap its envelope
   const sealed = open && !open.opened_at && !isMine(open);
+  const unwrapping = !!open && !sealed && unwrap?.id === open.id;
   const breakSeal = () => {
     if (!open || breaking) return;
     setBreaking(true);
@@ -124,15 +133,30 @@ export function LoveLetters() {
     }, still ? 0 : 420);
   };
 
+  const stopUnwrap = () => {
+    unwrapTimers.current.forEach((t) => window.clearTimeout(t));
+    unwrapTimers.current.clear();
+    setUnwrap(null);
+  };
+
   // Tap to read, tap the same one again to go back to the latest
   const toggle = (letter: Letter) => {
     if (breaking) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const next = picked?.id === letter.id ? latest : letter;
     setPicked((p) => (p?.id === letter.id ? null : letter));
+    stopUnwrap();
+    // Sealed letters wait for their own tap, and reduced motion goes straight to the letter
+    if (next && next.id !== open?.id && !isMine(next) && next.opened_at && !still) {
+      const id = next.id;
+      setUnwrap({ id, open: false });
+      unwrapTimers.current.add(window.setTimeout(() => setUnwrap({ id, open: true }), 150));
+      unwrapTimers.current.add(window.setTimeout(() => setUnwrap(null), 150 + 420));
+    }
     // The reader sits under the list on narrow screens; bring it up if it's off screen or far down
     const el = reader.current;
     const top = el?.getBoundingClientRect().top ?? 0;
     if (el && (top < 0 || top > window.innerHeight / 2)) {
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
     }
   };
@@ -234,15 +258,25 @@ export function LoveLetters() {
             />
           </div>
           <section id={READER_ID} ref={reader} aria-label="Open letter" className={`${surface} p-6 md:p-8 scroll-mt-6`}>
-            {sealed ? (
+            {sealed || unwrapping ? (
               <div className="flex flex-col items-center text-center py-6">
                 <div className="w-full max-w-sm">
-                  <EnvelopeCard letter={open} mine={false} partnerName={partnerName} sealed open={breaking} onOpen={breakSeal} />
+                  <EnvelopeCard
+                    key={open.id}
+                    letter={open}
+                    mine={false}
+                    partnerName={partnerName}
+                    sealed={sealed}
+                    open={sealed ? breaking : Boolean(unwrap?.open)}
+                    onOpen={sealed ? breakSeal : stopUnwrap}
+                  />
                 </div>
                 <h2 className="mt-6 text-lg font-semibold text-white leading-snug">
                   {partnerName} sent you {open.bouquet ? 'a letter and flowers' : 'a letter'}
                 </h2>
-                <p className="mt-1 text-neutral-400">It's still sealed. Tap the envelope to open it.</p>
+                <p className="mt-1 text-neutral-400">
+                  {sealed ? "It's still sealed. Tap the envelope to open it." : `Written ${daysAgo(open.created_at)}.`}
+                </p>
               </div>
             ) : (
               <LetterReader letter={open} mine={isMine(open)} partnerName={partnerName} />
