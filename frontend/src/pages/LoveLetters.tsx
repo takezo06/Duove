@@ -9,6 +9,7 @@ import { RecentLetters } from '../components/love-letters/RecentLetters';
 import { EnvelopeCard } from '../components/love-letters/EnvelopeCard';
 import { openLetter } from '../lib/openLetter';
 import { SendLetterModal } from '../components/love-letters/SendLetterModal';
+import { PushPrompt } from '../components/PushPrompt';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { apiError } from '../lib/apiError';
 import { daysAgo } from '../lib/when';
@@ -198,14 +199,18 @@ export function LoveLetters() {
         <div className="grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-6 items-start">
           <div className="space-y-6">
             {isMine(letters[0]) ? (
-              <section className={`${surface} p-6`}>
-                <h2 className="text-lg font-semibold text-white leading-snug">Waiting on {partnerName}</h2>
-                <p className="mt-1 text-neutral-400">You wrote {daysAgo(letters[0].created_at)}. Nothing says you can't write again.</p>
-                <button onClick={() => setComposing(true)} className={`${secondaryButton} mt-5`}>
-                  <PenLine className="w-4 h-4" aria-hidden />
-                  Write another
-                </button>
-              </section>
+              <>
+                <section className={`${surface} p-6`}>
+                  <h2 className="text-lg font-semibold text-white leading-snug">Waiting on {partnerName}</h2>
+                  <p className="mt-1 text-neutral-400">You wrote {daysAgo(letters[0].created_at)}. Nothing says you can't write again.</p>
+                  <button onClick={() => setComposing(true)} className={`${secondaryButton} mt-5`}>
+                    <PenLine className="w-4 h-4" aria-hidden />
+                    Write another
+                  </button>
+                </section>
+                {/* Just wrote: the moment a "know when they write back" ask makes sense */}
+                <PushPrompt context="letter-sent" />
+              </>
             ) : (
               <section className="rounded-2xl bg-rose-600 p-6 text-white">
                 <p className="text-sm">Your turn</p>

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import axios from 'axios';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { Avatar, Badge, BadgeBar, CategoryPill, InlineBar, focusRing, primaryButton, secondaryButton, surface } from '../components/Card';
+import { PushPrompt } from '../components/PushPrompt';
 import { categoryFor } from '../lib/cravingCategories';
 import { apiError } from '../lib/apiError';
 import { when } from '../lib/when';
@@ -222,6 +223,8 @@ export function Notifications() {
         )}
 
       </section>
+
+      <PushPrompt context="notifications" />
 
       {loading && (
         <div className="animate-pulse" aria-busy="true">
