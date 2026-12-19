@@ -6,7 +6,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { Avatar, Badge, BadgeBar, CategoryPill, InlineBar, focusRing, primaryButton, secondaryButton, surface } from '../components/Card';
 import { PushPrompt } from '../components/PushPrompt';
 import { categoryFor } from '../lib/cravingCategories';
-import { apiError } from '../lib/apiError';
+import { apiError, apiStatus } from '../lib/apiError';
 import { when } from '../lib/when';
 import { useCravings, useRelationship } from '../hooks/useShared';
 import { ArrowRight, Check, ListPlus, Mail, MessageCircle, Bell, Loader2 } from 'lucide-react';
@@ -108,10 +108,10 @@ export function Notifications() {
           .post(`${base}/notifications/read`, {}, { headers })
           .then(() => window.dispatchEvent(new Event('notifications-read')))
           .catch((err) => console.warn('Could not mark notifications read', err));
-      } catch (err: any) {
+      } catch (err) {
         // 404 means not paired yet: an expected state, not a failure
-        if (err.response?.status !== 404) console.error('Error fetching notifications:', err);
-        setError(err.response?.status === 404 ? NO_RELATIONSHIP : "Couldn't load your notifications.");
+        if (apiStatus(err) !== 404) console.error('Error fetching notifications:', err);
+        setError(apiStatus(err) === 404 ? NO_RELATIONSHIP : "Couldn't load your notifications.");
         setLoading(false);
       }
     };

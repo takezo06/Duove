@@ -4,6 +4,7 @@ import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
 import { answerWindow, answersFor, clock, pickQuestion } from "./day.mts";
 import { notify } from "../_shared/push.ts";
+import { partnerOf, type QaAnswer, type QaAssignment, type QaQuestion, type ActiveRelationship } from "../_shared/types.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -39,11 +40,9 @@ serve(async (req) => {
     );
   }
 
-  function getPartnerId(rel: any) {
-    return rel.user_id === userId ? rel.partner_id : rel.user_id;
-  }
+  const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
-  async function pickFor(rel: any, exclude?: string) {
+  async function pickFor(rel: ActiveRelationship, exclude?: string) {
     const [allRes, usedRes] = await Promise.all([
       admin.from("qa_questions").select("*").eq("is_active", true),
       admin
@@ -55,13 +54,13 @@ serve(async (req) => {
     const all = must(allRes) ?? [];
     const used = must(usedRes) ?? [];
     const preferred = rel.preferred_category_id
-      ? all.filter((q: any) => q.category_id === rel.preferred_category_id)
+      ? all.filter((q: QaQuestion) => q.category_id === rel.preferred_category_id)
       : all;
     // An empty or exhausted category falls back to every question.
     return pickQuestion(preferred, used, exclude) ?? pickQuestion(all, used, exclude);
   }
 
-  async function findToday(rel: any) {
+  async function findToday(rel: ActiveRelationship): Promise<QaAssignment | null> {
     return must(
       await admin
         .from("qa_assignments")
@@ -76,7 +75,7 @@ serve(async (req) => {
     );
   }
 
-  async function getOrCreateToday(rel: any) {
+  async function getOrCreateToday(rel: ActiveRelationship) {
     const existing = await findToday(rel);
     if (existing) return existing;
     const question = await pickFor(rel);
@@ -88,7 +87,7 @@ serve(async (req) => {
     return await findToday(rel);
   }
 
-  async function answersOf(rel: any, assignment: any) {
+  async function answersOf(rel: ActiveRelationship, assignment: QaAssignment): Promise<QaAnswer[]> {
     const { from, to } = answerWindow(assignment.assigned_date);
     return must(
       await admin
@@ -101,7 +100,7 @@ serve(async (req) => {
     ) ?? [];
   }
 
-  async function reassign(rel: any, assignment: any) {
+  async function reassign(rel: ActiveRelationship, assignment: QaAssignment) {
     const next = await pickFor(rel, assignment.question_id);
     if (!next) return null;
     must(
@@ -126,8 +125,8 @@ serve(async (req) => {
         admin.from("profiles").select("display_name").eq("id", getPartnerId(rel)).maybeSingle(),
       ]);
       const partner = must(partnerRes);
-      const yourAnswer = answers.find((a: any) => a.user_id === userId) ?? null;
-      const partnerAnswer = answers.find((a: any) => a.user_id !== userId) ?? null;
+      const yourAnswer = answers.find((a: QaAnswer) => a.user_id === userId) ?? null;
+      const partnerAnswer = answers.find((a: QaAnswer) => a.user_id !== userId) ?? null;
       const bothAnswered = !!yourAnswer && !!partnerAnswer;
       if (bothAnswered && !assignment.revealed_at) {
         assignment.revealed_at = new Date().toISOString();
@@ -165,7 +164,7 @@ serve(async (req) => {
         return json({ error: "There's a new question for today. Refresh to see it." }, 409);
       }
       const answers = await answersOf(rel, assignment);
-      if (answers.some((a: any) => a.user_id === userId)) {
+      if (answers.some((a: QaAnswer) => a.user_id === userId)) {
         return json({ error: "You have already answered this question" }, 400);
       }
       const answer = must(
@@ -248,7 +247,8 @@ serve(async (req) => {
         .limit(limit + 1);
       if (cursor) query = query.lt("assigned_date", cursor);
       const [assignmentsRes, partnerRes] = await Promise.all([
-        query,
+        // qa_questions(*) is one question per assignment; without generated types the client can't know that
+        query.overrideTypes<QaAssignment[], { merge: false }>(),
         cursor ? null : admin.from("profiles").select("display_name, avatar_url").eq("id", getPartnerId(rel)).maybeSingle(),
       ]);
       const assignments = must(assignmentsRes) ?? [];
@@ -262,14 +262,14 @@ serve(async (req) => {
             .from("qa_answers")
             .select("*")
             .eq("relationship_id", rel.id)
-            .in("question_id", page.map((a: any) => a.question_id)),
+            .in("question_id", page.map((a: QaAssignment) => a.question_id)),
         ) ?? []
         : [];
 
-      const items = page.map((a: any) => {
+      const items = page.map((a: QaAssignment) => {
         const mine = answersFor(a, answers);
-        const your = mine.find((x: any) => x.user_id === userId) ?? null;
-        const partner = mine.find((x: any) => x.user_id !== userId) ?? null;
+        const your = mine.find((x: QaAnswer) => x.user_id === userId) ?? null;
+        const partner = mine.find((x: QaAnswer) => x.user_id !== userId) ?? null;
         const both = !!your && !!partner;
         return {
           id: a.id,

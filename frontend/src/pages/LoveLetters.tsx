@@ -14,7 +14,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { apiError } from '../lib/apiError';
 import { daysAgo } from '../lib/when';
 import { saveLetters, savedLetters } from '../lib/savedLetters';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { useMyProfile, useRelationship, useStats } from '../hooks/useShared';
 
 const RECENT = 6;

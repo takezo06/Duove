@@ -7,9 +7,10 @@ import { Avatar, Badge, BadgeBar, CategoryPill, Chip, InlineBar, deleteButton, f
 import { Check, Plus, Trash2, Loader2 } from 'lucide-react';
 import { CATEGORIES, categoryFor } from '../lib/cravingCategories';
 import { when } from '../lib/when';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { useCravings, useRelationship, type Craving } from '../hooks/useShared';
 import { useOffline } from '../hooks/useOffline';
+import { apiStatus } from '../lib/apiError';
 
 const categoryOf = (c: Craving) => categoryFor(c.category);
 
@@ -43,24 +44,19 @@ export function Cravings() {
     : null;
   const error = relError ?? (list.data === undefined && list.error ? 'Could not load cravings.' : actionError);
   const loading = !relError && list.data === undefined && !list.error;
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
-  // Highlight effect
+  // The craving a notification opened stays highlighted for 5 seconds once it's in the list
+  const [highlightDoneFor, setHighlightDoneFor] = useState<string | null>(null);
+  const highlightedId = highlightId && highlightId !== highlightDoneFor && cravings.some(c => c.id === highlightId)
+    ? highlightId as string
+    : null;
   useEffect(() => {
-    if (highlightId && cravings.length > 0) {
-      const found = cravings.find(c => c.id === highlightId);
-      if (found) {
-        setHighlightedId(highlightId);
-        const element = document.getElementById(`craving-${highlightId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          // Auto-remove highlight after 5 seconds
-          setTimeout(() => setHighlightedId(null), 5000);
-        }
-      }
-    }
-  }, [highlightId, cravings]);
+    if (!highlightedId) return;
+    document.getElementById(`craving-${highlightedId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = setTimeout(() => setHighlightDoneFor(highlightedId), 5000);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
 
   // Add craving
   const handleAddCraving = async (e: React.FormEvent) => {
@@ -83,8 +79,8 @@ export function Cravings() {
       await fetchCravings();
       setNewContent('');
       setSelectedCategory('Other');
-    } catch (err: any) {
-      setError(err.response?.status === 429 ? "You've hit today's craving limit. Try again tomorrow." : 'Failed to add craving.');
+    } catch (err) {
+      setError(apiStatus(err) === 429 ? "You've hit today's craving limit. Try again tomorrow." : 'Failed to add craving.');
     } finally {
       setSubmitting(false);
     }

@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { useConsent } from '../hooks/useConsent';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { openCookieSettings } from '../lib/consent';

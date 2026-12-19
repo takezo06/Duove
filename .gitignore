@@ -24,3 +24,8 @@ CLAUDE.md
 .vscode/
 logo-samples/
 duove-deck/
+
+# TypeScript build output: tsc writes it to node_modules/.tmp now, these keep old copies out of git
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts

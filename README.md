@@ -174,15 +174,21 @@ Never put the service role key, the Spotify secret or the VAPID private key in t
 ---
 
 ## Deployment
-- **Frontend:** Vercel, with `frontend/` as the root, `npm run build`, and `dist/` as the output.
-- **Backend:** `supabase functions deploy`, with the secrets above set in the Supabase project.
-- **Database:** run new files from `duove-backend/sql/` in the SQL editor.
+Changes reach `main` through a pull request, and GitHub only allows the merge once CI passes.
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`:
+  - frontend: `npm run lint`, then `npm run build`, which type-checks first
+  - backend: `deno lint`, `deno check`, and the daily-question checks in `qa/day.check.mts`
+- **Frontend:** Vercel deploys on its own. A push to `main` goes live, and every other branch gets a preview link. The project root is `frontend/`, the build command is `npm run build`, and the output is `dist/`.
+- **Backend:** after a push to `main` that changes `duove-backend/supabase/functions/`, CI deploys all the functions with `supabase functions deploy`. It needs the `SUPABASE_ACCESS_TOKEN` repository secret. Function secrets (above) are set once in the Supabase project. To deploy by hand, run the CI workflow from the Actions tab on `main`.
+- **Database:** still manual. Run new files from `duove-backend/sql/` in the SQL editor.
 
 ---
 
 ## Changelog
 
 ### December 2026
+- **CI/CD:** every pull request is linted, type-checked and built, frontend and backend, and `main` only takes a merge once that passes. Edge Functions deploy from `main` on their own.
 - **Push notifications** for letters, cravings, the daily question and pairing, with a switch per event, an iPhone Home Screen guide, and generic lock-screen copy.
 - **New logo:** a D and a heart that share one baseline and read as a dove. The home-screen icons sit on a wine tile.
 - **Cookieless visit counting** with Vercel Web Analytics. Only the page path is sent.

@@ -5,7 +5,7 @@ import axios from 'axios';
 import { supabase } from '../lib/supabase';
 import { apiError } from '../lib/apiError';
 import { load, useCached } from '../lib/cache';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import type { Overview } from './useCycle';
 
 export interface MyProfile { display_name: string | null; avatar_url: string | null }

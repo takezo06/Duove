@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
+import { type CycleLog, partnerOf, type ActiveRelationship } from "../_shared/types.ts";
 
 // Cycle predictions are computed on the client (frontend/src/lib/cycle.ts) in the user's own
 // calendar days. This function stores periods and daily logs and checks them.
@@ -71,9 +72,7 @@ async function handle(req: Request) {
     return data;
   }
 
-  function getPartnerId(rel: any) {
-    return rel.user_id === userId ? rel.partner_id : rel.user_id;
-  }
+  const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
   const periodsOf = async (id: string) => {
     const { data, error } = await admin.from("cycle_logs").select("id, start_date, end_date").eq("user_id", id).order("start_date", { ascending: true });
@@ -272,7 +271,7 @@ async function handle(req: Request) {
   // ---- Legacy: the frontend on main still calls these. Delete once new-feats is merged and deployed. ----
 
   // Helper: compute prediction from cycle logs
-  function computePrediction(cycles: any[]) {
+  function computePrediction(cycles: CycleLog[]) {
     const starts = cycles.map(c => c.start_date).sort();
     let avgCycleLength = 28;
     if (starts.length >= 2) {
@@ -295,7 +294,7 @@ async function handle(req: Request) {
       cycleDay = Math.floor((Date.now() - new Date(lastPeriodStart).getTime()) / 86400000) + 1;
     }
     const bleedLengths = cycles
-      .filter(c => c.end_date)
+      .filter((c): c is CycleLog & { end_date: string } => !!c.end_date)
       .map(c => Math.ceil((new Date(c.end_date).getTime() - new Date(c.start_date).getTime()) / 86400000) + 1)
       .filter(d => d >= 1 && d <= 10);
     const bleeds = bleedLengths.length ? Math.round(bleedLengths.reduce((a, b) => a + b, 0) / bleedLengths.length) : 5;

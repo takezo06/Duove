@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { Sidebar } from '../components/Sidebar';
 import { OfflineNotice } from '../components/OfflineNotice';
 import { Heart } from 'lucide-react';
