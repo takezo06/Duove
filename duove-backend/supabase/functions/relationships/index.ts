@@ -3,6 +3,7 @@ import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
 import { removeLetterPhotos } from "../_shared/letterPhotos.ts";
+import { notify } from "../_shared/push.ts";
 
 // ---------- Pairing helpers ----------
 // deno-lint-ignore no-explicit-any
@@ -404,6 +405,7 @@ serve(async (req) => {
       .delete()
       .eq("user_id", userId)
       .eq("status", "pending");
+    await notify(admin, { to: pending.user_id, from: userId, kind: "partner_joined" });
     return new Response(JSON.stringify(data), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

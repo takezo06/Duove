@@ -21,7 +21,8 @@ import {
   surface,
 } from '../components/Card';
 import { LegalLinks } from '../components/Legal';
-import { ArrowRight, CalendarDays, Camera, Check, Heart, KeyRound, Loader2, Mail, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Camera, Check, Heart, KeyRound, Loader2, Mail, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { NotificationSettings } from '../components/NotificationSettings';
 import { useOffline } from '../hooks/useOffline';
 
 interface ProfileRow {
@@ -590,6 +591,10 @@ export function Profile() {
           />
         </Tile>
       </div>
+
+      <Tile icon={<Bell className={iconClass} aria-hidden />} title="Notifications">
+        <NotificationSettings />
+      </Tile>
 
       <Tile icon={<ShieldCheck className={iconClass} aria-hidden />} title="Privacy">
         <p className="text-neutral-200 mt-4 flex-1">What Duove keeps, who sees it, and what stays on this device.</p>

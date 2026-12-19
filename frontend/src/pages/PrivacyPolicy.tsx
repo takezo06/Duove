@@ -9,7 +9,7 @@ export function PrivacyPolicy() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="2026-12-14"
+      updated="2026-12-19"
       summary={
         <Bullets>
           <li>What you put in Duove is shared with your partner, and with nobody else on Duove.</li>
@@ -71,6 +71,11 @@ export function PrivacyPolicy() {
             browser and the time of each request and sign-in, to run the service and protect it.
           </li>
           <li>
+            <Term>Notifications, if you turn them on.</Term> For each device where you turn notifications on, a push
+            subscription: an address at your browser's push service and the encryption keys that go with it. Also your
+            choice for each kind of notification.
+          </li>
+          <li>
             <Term>On your device.</Term> Your browser keeps your sign-in and a few settings, and more only with your OK. The{' '}
             <Link to="/cookies" className={textLink}>cookie policy</Link> lists all of it.
           </li>
@@ -114,7 +119,8 @@ export function PrivacyPolicy() {
       <Section id="use" title="How Duove uses it">
         <p>Only to run Duove for you and your partner:</p>
         <Bullets>
-          <li>Showing your partner what you share, and working out countdowns, predictions and notifications.</li>
+          <li>Showing your partner what you share, and working out countdowns and predictions.</li>
+          <li>Telling you when your partner does something, if you turn notifications on.</li>
           <li>Keeping accounts secure, sending account emails like password resets, and stopping abuse.</li>
           <li>Finding and fixing problems, and seeing which pages get used so we know what to improve.</li>
           <li>Answering you when you get in touch.</li>
@@ -133,7 +139,7 @@ export function PrivacyPolicy() {
             your partner what you share.
           </li>
           <li>
-            <Term>Your consent.</Term> For your cycle and day logs, and for the optional storage in the cookie settings. You
+            <Term>Your consent.</Term> For your cycle and day logs, for notifications you turn on, and for the optional storage in the cookie settings. You
             can withdraw it at any time. That stops further use, but doesn't change what happened before.
           </li>
           <li>
@@ -167,6 +173,24 @@ export function PrivacyPolicy() {
         </p>
       </Section>
 
+      <Section id="notifications" title="Notifications">
+        <p>
+          If you turn notifications on, Duove tells you when your partner does something: sends a letter, adds or marks off
+          a craving, answers the daily question, or joins you. Each notification says only who did what, like "Leo sent you a
+          letter". It never includes what was written, chosen or answered.
+        </p>
+        <p>
+          Notifications are sent through your browser's push service: Apple for Safari on Apple devices, Google for Chrome
+          and most Android browsers, Mozilla for Firefox, or Microsoft for Edge. That service delivers each message to your
+          device, so it handles the message's address and timing. You turn notifications on for each device separately, and
+          you can turn off any kind of event in your profile.
+        </p>
+        <p>
+          Duove deletes a device's subscription when you turn notifications off on it, when your browser reports that the
+          subscription is no longer valid, or when you delete your account.
+        </p>
+      </Section>
+
       <Section id="providers" title="Who else handles it">
         <p>A few companies run parts of Duove for us. They handle your information only to provide their service to Duove.</p>
         <Bullets>
@@ -174,6 +198,10 @@ export function PrivacyPolicy() {
             <Term>Supabase</Term> holds Duove's database and photos, handles sign-in, runs Duove's server code and sends
             account emails. Its servers for Duove are in Singapore. Read{' '}
             <a href="https://supabase.com/privacy" className={textLink}>Supabase's privacy policy</a>.
+          </li>
+          <li>
+            <Term>Your browser's push service</Term> (Apple, Google, Mozilla or Microsoft, depending on your browser) delivers
+            notifications to your device. Only if you turn them on.
           </li>
           <li>
             <Term>Vercel</Term> hosts the Duove website and sees your IP address when it delivers a page. It also counts page visits for us,
@@ -211,6 +239,10 @@ export function PrivacyPolicy() {
           <li>
             <Term>Leaving your relationship</Term> deletes it and everything in it for both of you: letters and their
             photos, cravings, answers, and cycle and day logs.
+          </li>
+          <li>
+            <Term>Notification subscriptions</Term> are deleted when you turn notifications off on that device, when your
+            browser reports it's gone, or when you delete your account.
           </li>
           <li>
             <Term>Deleting your account</Term> deletes your account, profile and photo, and your relationship with everything

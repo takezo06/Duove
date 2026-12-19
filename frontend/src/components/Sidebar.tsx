@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { forgetPushOnSignOut } from '../lib/push';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useMyProfile } from '../hooks/useShared';
@@ -221,6 +222,7 @@ export function Sidebar() {
   };
 
   const handleLogout = async () => {
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
     navigate('/login');
   };

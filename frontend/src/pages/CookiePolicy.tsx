@@ -33,7 +33,7 @@ export function CookiePolicy() {
   return (
     <LegalPage
       title="Cookie policy"
-      updated="2026-12-14"
+      updated="2026-12-19"
       summary={
         <>
           <Bullets>
@@ -68,6 +68,9 @@ export function CookiePolicy() {
           <StorageItem name="Your cookie choices" storageKey="duove-consent" by="Duove" lasts="12 months">
             Remembers what you allowed here. After 12 months, Duove asks again.
           </StorageItem>
+          <StorageItem name="Notification prompt" storageKey="duove-push-prompt-dismissed" by="Duove" lasts="Until you clear your browser data">
+            Remembers that you closed the "Turn on notifications" card, so Duove doesn't show it again.
+          </StorageItem>
           <StorageItem name="Sidebar layout" storageKey="sidebar-width, sidebar-collapsed" by="Duove" lasts="Until you clear your browser data">
             Remembers how wide you made the sidebar, and whether you collapsed it.
           </StorageItem>
@@ -87,6 +90,12 @@ export function CookiePolicy() {
             Keeps a copy of your profile, your partner's name, your relationship details and stats, your cravings, your
             cycle overview and the letters you've loaded on this device, so pages show them at once instead of waiting for
             the server, and you can read those letters offline.
+          </StorageItem>
+          <StorageItem id="push" name="Notifications" storageKey="Push subscription (kept by your browser)" by="Duove, through your browser" lasts="Until you turn notifications off or your browser drops it">
+            When you turn notifications on for this device, your browser keeps a push subscription for it: an address at your
+            browser's push service and the keys that encrypt messages to it. Duove uses it to send you notifications. The
+            push service is Apple, Google, Mozilla or Microsoft, depending on your browser. Turning notifications off on
+            this device removes it.
           </StorageItem>
           <StorageItem id="spotify" name="Spotify players" storageKey="Spotify's cookies" by="Spotify (open.spotify.com)" lasts="As long as Spotify sets">
             Lets the songs in letters play right on the page. When a player loads, Spotify sets its own cookies and uses them

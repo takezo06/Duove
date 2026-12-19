@@ -3,6 +3,7 @@ import { corsHeaders, handleOptions } from "../_shared/cors.ts";
 import { createSupabaseClients } from "../_shared/supabase.ts";
 import { getUserId } from "../_shared/auth.ts";
 import { isOwnPhotoPath, signPhoto, signPhotos } from "../_shared/letterPhotos.ts";
+import { notify } from "../_shared/push.ts";
 
 // The flowers and wraps a letter's bouquet can use. A copy of the ids in frontend/src/lib/bouquet.ts;
 // frontend/scripts/bouquet.check.ts fails when the two lists differ.
@@ -119,6 +120,11 @@ serve(async (req) => {
       })
       .select().single();
     if (error) return failed(error);
+    await notify(admin, {
+      to: relationship.user_id === userId ? relationship.partner_id : relationship.user_id,
+      from: userId,
+      kind: "letter",
+    });
     const { photo_path: _path, ...letter } = data;
     return json({ ...letter, photo_url: photoUrl }, 201);
   }
