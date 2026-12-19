@@ -69,14 +69,28 @@ export async function isSubscribed(): Promise<boolean> {
   return true;
 }
 
+// The public VAPID key comes from the backend (the same secret the sender signs with), so it can't drift from
+// it or go missing from a build. VITE_VAPID_PUBLIC_KEY, when a build has it, saves that request.
+async function vapidKey(): Promise<string | null> {
+  const built = import.meta.env.VITE_VAPID_PUBLIC_KEY;
+  if (built) return built;
+  try {
+    const res = await axios.get<{ publicKey?: string }>(`${backend()}/push/key`, { headers: await authHeaders() });
+    return res.data.publicKey || null;
+  } catch {
+    return null;
+  }
+}
+
 // Must be called from a tap: the browser only shows the permission prompt for a user gesture.
 export async function enablePush(): Promise<void> {
   if (pushSupport() !== 'supported') throw new Error("This browser can't receive notifications.");
-  const key = import.meta.env.VITE_VAPID_PUBLIC_KEY;
-  if (!key) throw new Error("Notifications aren't set up yet. Try again later.");
-
+  // Ask first, before any network wait: Safari only shows the prompt straight after the tap
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error("Notifications are blocked for Duove. Allow them in your browser's site settings.");
+
+  const key = await vapidKey();
+  if (!key) throw new Error("Notifications aren't set up yet. Try again later.");
 
   const reg = await readyRegistration();
   const sub =
