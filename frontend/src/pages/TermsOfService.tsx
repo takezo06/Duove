@@ -6,7 +6,7 @@ export function TermsOfService() {
   return (
     <LegalPage
       title="Terms of service"
-      updated="2026-10-26"
+      updated="2026-12-19"
       summary={
         <Bullets>
           <li>Duove is a private space for two. Be kind, be lawful, and only pair with someone who wants to pair with you.</li>
@@ -45,6 +45,9 @@ export function TermsOfService() {
         <p>
           Either of you can leave the relationship at any time from your profile. Leaving, or deleting your account, deletes
           the relationship and everything in it for both of you, including what your partner wrote. It can't be undone.
+        </p>
+        <p>
+          Duove can notify you when your partner does something. Notifications are optional, and you can turn them off any time in Profile.
         </p>
       </Section>
 
