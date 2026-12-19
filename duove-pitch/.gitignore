@@ -1,6 +1,0 @@
-.env
-node_modules/
-out/
-public/voiceover.mp3
-public/voiceover-timestamps.json
-public/music.mp3

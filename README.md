@@ -1,254 +1,235 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/takezo06/duove/main/frontend/public/duove-logo.svg" alt="Duove Logo" width="80" height="80" />
+  <img src="https://raw.githubusercontent.com/takezo06/duove/main/frontend/public/duove-logo.svg" alt="Duove logo" width="80" height="80" />
 </p>
 
 <h1 align="center">Duove</h1>
 
 <p align="center">
-  <em>The relationship‑wellness platform for modern couples</em><br/>
-  <strong>Track cycles, exchange love letters, answer daily questions, and share cravings – all in one beautiful space.</strong>
+  <em>A shared journal for two.</em><br/>
+  Love letters, a daily question, cravings, cycle tracking and contraception, in one private space for a couple.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-active-brightgreen" alt="Project Status" />
-  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License" />
-  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome" />
-  <img src="https://img.shields.io/badge/Node.js-20.x-green" alt="Node Version" />
-  <img src="https://img.shields.io/badge/React-19.x-blue" alt="React Version" />
-  <img src="https://img.shields.io/badge/Deno-Edge%20Functions-orange" alt="Deno Edge Functions" />
-</p>
-
-<p align="center">
-  <a href="#-features">Features</a> •
-  <a href="#-tech-stack">Tech Stack</a> •
-  <a href="#-getting-started">Getting Started</a> •
-  <a href="#-environment-variables">Environment Variables</a> •
-  <a href="#-project-structure">Structure</a> •
-  <a href="#-api-architecture">Architecture</a> •
-  <a href="#-deployment">Deployment</a> •
-  <a href="#-contributing">Contributing</a> •
-  <a href="#-license">License</a>
+  <a href="https://duove.vercel.app">duove.vercel.app</a>
 </p>
 
 ---
 
-## ✨ Features
+## Features
 
-### 💞 Love Letters with Spotify
-* Hardware-Accelerated Fluid Animations: Interactive love letter cards that scatter beautifully outward into place from a messy stack like real paper.
-* Seamless Streaming Embeds: Send heartfelt messages with attached Spotify tracks that playback right inside a realistic, lined-paper modal workspace.
-* Flowers in a letter: Build a bouquet of up to 12 stems, pick its wrap, and send it sealed with your letter. Every flower carries a meaning, and you both see the same arrangement.
-* Deep Links & Notifications: Automatic relationship sync ensures your partner gets unread notification counts instantly with immediate click-through logic.
+### Love letters
+- Write a letter to your partner. It arrives sealed, and only the person it was written to can open it.
+- Add a bouquet of up to 12 stems in a wrap you pick. Each flower carries a meaning, and you both see the same arrangement.
+- Tuck a photo into the flowers. Photos shrink to a square on your device and live in a private bucket behind short-lived signed links.
+- Attach a Spotify song that plays inside the letter (only after you allow Spotify in the cookie settings).
+- The letters page is a desk: the latest letter is open, recent letters sit beside it, and every letter is kept in an envelope box that loads as you scroll.
+- Letters you've loaded can be read offline.
 
-### 🗓️ Cycle Tracker & Predictor
-* Log menstrual cycles, specific symptoms, mood patterns, and dynamic physical logs.
-* Advanced predictive calendar grids utilizing custom phase‑colored dots to differentiate past, present, and future cycle frames.
-* Flexible data initialization that renders safely before the first logged period without broken markers or cluttered templates.
-* Partner-view mode lets one user inspect their partner's cycle insights (predictions, symptoms, calendar) with real-time date-range filtering.
+### Daily question
+- One question a day for both of you, drawn from 210+ questions across relationship categories. You can bias it toward a category you like, or skip a question nobody has answered yet.
+- Answers stay face down until you've both answered, then they're revealed together. The backend enforces this, so a partner's answer can't be read early.
+- A history page with everything you've answered together.
 
-### ❓ Daily Q&A
-* Explore daily questions pulled across structured, relationship-wellness categories.
-* Complete double-blind interaction mechanics: replies stay hidden until both partners have submitted their answers, with automatic 24-hour reveal.
-* Interactive Q&A history dashboard to browse through everything you have answered together with pagination.
-* Category preferences let couples bias future question selection.
+### Cravings
+- Share what you need: food, an activity, or emotional support.
+- Your partner can mark a craving fulfilled. The board updates live.
 
-### 🍕 Cravings Board
-* Share precise requests—including specific food items, direct activities, or required emotional support.
-* Interactive completion triggers allow partners to fulfill, delete, or filter active board listings in real time.
-* Daily limit of 5 cravings per user, with automatic archival of fulfilled items after 24 hours.
-* Real-time WebSocket-style updates via Supabase Realtime when the partner interacts.
+### Cycle tracker and contraception
+- Log periods, symptoms and moods. Predictions show the next period as a window of likely days, based on how much your recent cycles vary.
+- An optional usual cycle and period length, and positive ovulation tests, sharpen predictions while there's little history.
+- Whoever has periods can share their cycle with their partner, or keep it private. Someone without periods can say so and never see cycle features.
+- A contraception page for the method in use: pills by type and pack (drawn like a real blister pack), patch, ring, shot, implant, IUDs, barrier methods and fertility awareness, with today's job and the next date. It's general information, not medical advice.
 
-### 🏠 Bento-Grid Dashboard
-A clean workspace displaying all core platform items at a glance:
-* Relational timeline counter featuring shared profile headers and days together.
-* Real-time cycle phase tracker status accompanied by dynamic countdown tickers.
-* Instant previews for active cravings, daily question milestones, and your newest unread love letter.
+### Push notifications
+- Get a notification when your partner writes a letter, adds or fulfils a craving, answers today's question, reveals both answers, or accepts your invite.
+- Notifications only say who did what ("Mika sent you a letter"), never what was written. Tapping one opens the right page.
+- A Notifications tile in Profile turns them on for this device and has a switch per event. The switches are saved on the server, so they follow you across devices.
+- Permission is only asked after a tap. On iPhone, Duove explains how to add it to the Home Screen first, since iOS only allows web push there.
+- Signing out removes that device's subscription.
+
+### The rest
+- **Dashboard:** a bento grid with your year together, today's question, cravings, the cycle phase and your newest letter. Each card fills in as its data arrives.
+- **Partner:** pair with an invite code, and see a live counter of your time together (from your anniversary once it has passed).
+- **Notifications page:** a day-by-day timeline of what your partner did, with an unread count in the sidebar.
+- **Profile:** photo, name, password reset, your relationship, cycle settings, notifications, and account deletion (which also deletes your photos).
+- **Installable app (PWA):** add Duove to your home screen. The app's own files are cached, so it opens offline.
+- **Privacy:** a privacy policy, terms and a cookie policy. Optional storage (faster loading, Spotify) waits for consent. Visit counting is cookieless.
 
 ---
 
-## 🛠 Tech Stack
+## Tech stack
 
-| Frontend | Backend | Database & Auth |
+| Frontend | Backend | Data |
 | :--- | :--- | :--- |
-| React 19 (Vite + TypeScript) | Supabase Edge Functions (Deno) | PostgreSQL (Supabase) |
-| Tailwind CSS 3 | Per-entity function handlers | Supabase Auth (JWT) |
-| React Router DOM 7 | Shared `_shared/` utilities | Row-Level Security (RLS) |
-| Axios HTTP | CORS + Auth helpers | Supabase Storage Buckets |
-| Framer Motion | Spotify API integration | |
+| React 19, TypeScript, Vite 8 | Supabase Edge Functions (Deno) | Supabase Postgres with RLS |
+| Tailwind CSS 3 | One function per resource, plus `_shared/` helpers | Supabase Auth |
+| React Router 7, Axios | Web Push with VAPID keys (`web-push`) | Supabase Storage (private buckets) |
+| vite-plugin-pwa (Workbox) | Spotify Web API | |
+| Vercel hosting and Web Analytics | | |
 
-**Key libraries:**
-- **Frontend**: `@supabase/supabase-js` v2 (auth + realtime), `axios` (API calls), `lucide-react` (icons), `react-router-dom` v7
-- **Backend**: `@supabase/supabase-js` v2 (two-client pattern: anon + service role)
-- **Database**: Full RLS policies on all tables, UUID primary keys, CASCADE deletes on relationships
+The browser reads and writes through the edge functions. RLS blocks direct access to everything that's shared between partners.
 
 ---
 
-## 🚀 Getting Started
+## Project structure
+
+```
+duove/
+├── frontend/
+│   ├── src/
+│   │   ├── pages/           # One file per route
+│   │   ├── components/      # Card.tsx holds the design system primitives
+│   │   ├── lib/             # Helpers: cache, consent, cycle math, push, photos
+│   │   ├── hooks/
+│   │   └── context/
+│   ├── public/              # Icons, logo, push-sw.js (push handlers for the service worker)
+│   ├── preview/             # The real app with Supabase and the backend faked (npm run preview:mock)
+│   ├── scripts/             # *.check.ts sanity checks for pure logic
+│   ├── DESIGN.md            # The design system: colors, type, spacing, components, copy
+│   └── vercel.json          # SPA rewrites, security headers and CSP
+├── duove-backend/
+│   ├── sql/
+│   │   ├── schema.sql       # The full schema
+│   │   └── YYYY-MM-DD_*.sql # Migrations, run in date order
+│   └── supabase/functions/
+│       ├── _shared/         # auth, cors, clients, letter photos, push sender
+│       ├── account/         # Delete your account
+│       ├── contraception/   # Methods and events
+│       ├── cravings/        # Board, toggle, delete
+│       ├── cycles/          # Logs, symptoms, predictions, overview
+│       ├── health/          # Health check
+│       ├── love-letters/    # Letters, opening, bouquets, photos, Spotify search
+│       ├── notifications/   # Feed, unread count, mark read
+│       ├── profile/         # Read and update your profile
+│       ├── push/            # Subscribe, unsubscribe, per-event switches, public key
+│       ├── qa/              # Today's question, answers, history, skip, categories
+│       └── relationships/   # Invite, join, stats, anniversary, leave
+└── setup-env.sh             # Writes the two env files interactively
+```
+
+---
+
+## Getting started
 
 ### Prerequisites
-* Node.js >= 20.x
-* npm >= 9.x
-* A verified Supabase Account (project with auth, database, and storage)
-* A registered Spotify Developer Application (for song search/embeds)
-* Supabase CLI (to deploy or serve the edge functions)
+- Node.js 20+
+- A Supabase project, and the Supabase CLI
+- A Spotify developer app (for song search)
 
-### 1. Clone the Repository
+### 1. Clone
 ```
 git clone https://github.com/takezo06/duove.git
 cd duove
 ```
 
+### 2. Database
+In the Supabase SQL editor, run `duove-backend/sql/schema.sql`, then each dated migration in `duove-backend/sql/` in order.
 
-### 2. Run the Environment Setup Script
-Execute the interactive setup utility script to auto-generate localized, secure environment configs:
-```
-chmod +x setup-env.sh
-./setup-env.sh
-```
+### 3. Environment
+Run `./setup-env.sh`, or create the files yourself (see below).
 
-
-> ⚠️ **Manual Override**: If you choose to configure parameters manually, create `duove-backend/.env` and `frontend/.env.local` using the definitions outlined in the Environment Variables section below.
-
-### 3. Run the Edge Functions Locally (optional)
-```
-cd duove-backend
-supabase functions serve --env-file .env
-```
-
-*Or skip this and point the frontend at your deployed functions.*
-
-### 4. Initialize & Launch Frontend Workspace
-```
-cd ../frontend
-npm install
-npm run dev
-```
-
-*The local development server launches on port 5173.*
-
-### 5. Sync Database Models
-1. Navigate directly to your Supabase SQL Editor dashboard.
-2. Copy and execute the core schema query file found at `duove-backend/sql/schema.sql`.
-3. Deploy the Supabase Edge Functions:
-   ```
-   supabase functions deploy
-   ```
-4. Seed baseline relationship support tips using your relational data models.
-
----
-
-## 🔐 Environment Variables
-
-The interactive setup script (`setup-env.sh`) handles creating these files safely. Ensure your live keys match these definitions:
-
-### Edge Function Secrets (`duove-backend/.env`)
-
-```
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-secret
-SUPABASE_ANON_KEY=your-supabase-anon-public-key
-SPOTIFY_CLIENT_ID=your-spotify-developer-client-id
-SPOTIFY_CLIENT_SECRET=your-spotify-developer-client-secret
-```
-
-### Frontend Configuration (`frontend/.env.local`)
-
-The frontend calls Supabase Edge Functions directly (use `http://127.0.0.1:54321/functions/v1` with `supabase functions serve`):
-```
-VITE_SUPABASE_URL=https://your-project-id.supabase.co
-VITE_SUPABASE_ANON_KEY=your-supabase-anon-public-key
-VITE_BACKEND_URL=https://your-project-id.supabase.co/functions/v1
-```
-
-> 🛑 **Security Guardrail**: Never expose `SUPABASE_SERVICE_ROLE_KEY` or `SPOTIFY_CLIENT_SECRET` into frontend builds. These represent high-privileged administrative actions restricted exclusively to server-side code (Supabase Edge Functions via `Deno.env.get`).
-
----
-
-## 📁 Project Structure
-```
-duove/
-├── frontend/
-│   ├── public/               # Static vector assets (logo, tab icon)
-│   ├── sql/
-│   │   └── schema.sql         # Master schema: 10 tables, indexes, RLS policies
-│   ├── supabase/
-│   │   ├── config.toml        # Supabase CLI config (local dev + edge runtime)
-│   │   └── functions/         # 9 edge functions (Deno) + _shared/ utilities
-│   │       ├── _shared/        # auth.ts, cors.ts, supabase.ts (shared helpers)
-│   │       ├── account/        # DELETE user account
-│   │       ├── cycles/         # Cycle logging, symptoms, predictions, stats, tips
-│   │       ├── cravings/       # CRUD cravings board + auto-archive + toggle
-│   │       ├── health/         # Basic health ping
-│   │       ├── love-letters/   # Primary love letters + Spotify song search
-│   │       ├── notifications/  # Unread count, read, notification feed
-│   │       ├── profile/        # GET/PATCH profile
-│   │       ├── qa/             # Daily Q&A assignments, answers, history, skip, categories
-│   │       └── relationships/  # Stats, invite, join, anniversary, delete
-│   └── .env                   # Live credentials (NEVER commit)
-│
-├── package.json               # Root workspace (placeholder deps)
-└── setup-env.sh               # Interactive env file generator
-```
-
----
-
-## 🏗️ API Architecture
-
-The backend is Supabase Edge Functions (`duove-backend/supabase/functions/`):
-- Deployed via `supabase functions deploy`; production frontend calls them at `https://<project>.supabase.co/functions/v1`
-- Each resource has its own Deno function handler with a shared utility layer (`_shared/`)
-- CORS-enabled with wildcard origin; auth via `getUserId()` which extracts and verifies the JWT from the `Authorization` header
-
-### Data Flow
-1. Frontend calls an API endpoint with the user's Supabase JWT as a Bearer token
-2. The edge function verifies the token and resolves the user's **active relationship**
-3. All couple-scoped queries filter on `relationship_id` with RLS policies ensuring users can only access their own relationship's data
-4. Partner data (stats, symptoms, profile names) is accessed via the service-role admin client to bypass RLS restrictions
-
----
-
-## 📦 Deployment
-
-### Edge Functions (Supabase)
-Deploy the edge functions to Supabase:
+### 4. Edge functions
 ```
 cd duove-backend
 supabase functions deploy
 ```
-Ensure the following secrets are set in your Supabase project dashboard:
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `SPOTIFY_CLIENT_ID`
-- `SPOTIFY_CLIENT_SECRET`
+Or run them locally with `supabase functions serve --env-file .env`. Pushing to GitHub does not deploy functions: deploy again after changing one.
 
-### Client-Side App Target (Vercel / Netlify)
-1. Establish a deployment pipeline connecting your preferred client host provider directly to the `frontend/` directory.
-2. Set the build command to `npm run build` and output directory to `dist/`.
-3. Supply public frontend access bindings (only `VITE_` prefixed variables):
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_BACKEND_URL` → set to your Supabase Edge Functions URL (e.g. `https://<project>.supabase.co/functions/v1`)
+### 5. Frontend
+```
+cd frontend
+npm install
+npm run dev            # http://localhost:5173
+npm run preview:mock   # http://localhost:5199, no backend needed (?scenario=default|empty|returning|unpaired)
+npm run build          # Type-check and build
+```
 
 ---
 
-## 🤝 Contributing
+## Environment variables
 
-We value open contributions to the development pipeline! To update application subsystems or propose additions:
+### Edge function secrets (`duove-backend/.env` locally, `supabase secrets set` in production)
+```
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=...
+SUPABASE_ANON_KEY=...
+SPOTIFY_CLIENT_ID=...
+SPOTIFY_CLIENT_SECRET=...
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
+VAPID_SUBJECT=mailto:you@example.com
+```
+Make the VAPID pair once with `npx web-push generate-vapid-keys`. Making a new pair later stops every saved device, so people would have to turn notifications on again.
 
-1. Fork the repository: `https://github.com/takezo06/duove`
-2. Spin up an independent feature branch: `git checkout -b feature/amazing-feature`
-3. Commit localized, cleanly documented modifications: `git commit -m 'Add some amazing feature'`
-   > End commit messages with: `Co-Authored-By: Claude Code <noreply@anthropic.com>`
-4. Push updates to your fork origin: `git push origin feature/amazing-feature`
-5. Open a Pull Request detailing all relevant alterations.
+### Frontend (`frontend/.env.local`, and Vercel's environment settings)
+```
+VITE_SUPABASE_URL=https://your-project-id.supabase.co
+VITE_SUPABASE_ANON_KEY=...
+VITE_BACKEND_URL=https://your-project-id.supabase.co/functions/v1
+VITE_VAPID_PUBLIC_KEY=...   # optional: without it the app fetches the key from the push function
+```
+
+Never put the service role key, the Spotify secret or the VAPID private key in the frontend.
 
 ---
 
-## 📄 License
+## Deployment
+- **Frontend:** Vercel, with `frontend/` as the root, `npm run build`, and `dist/` as the output.
+- **Backend:** `supabase functions deploy`, with the secrets above set in the Supabase project.
+- **Database:** run new files from `duove-backend/sql/` in the SQL editor.
 
-Distributed under the terms of the open MIT License. Check out `LICENSE` for details.
+---
+
+## Changelog
+
+### December 2026
+- **Push notifications** for letters, cravings, the daily question and pairing, with a switch per event, an iPhone Home Screen guide, and generic lock-screen copy.
+- **New logo:** a D and a heart that share one baseline and read as a dove. The home-screen icons sit on a wine tile.
+- **Cookieless visit counting** with Vercel Web Analytics. Only the page path is sent.
+- The repo now holds only the app.
+
+### November 2026
+- **Better cycle predictions:** the next period as a window of likely days, "late" only after that window, usual lengths, and ovulation tests.
+- A safer cycle overview that never caches a half-empty response.
+
+### October 2026
+- **Contraception tracking** beside the cycle, with a pack drawn like a real blister pack and a not-medical-advice note.
+- **Flowers and photos in letters:** a bouquet builder, and a photo tucked into the flowers in a private bucket.
+- **Installable PWA** that opens offline, and offline reading for letters you've loaded.
+- **Privacy and consent:** privacy, terms and cookie policies, a cookie banner, and Spotify players held until you allow them.
+- **Security hardening:**
+  - Only the relationships function can pair people, with one active relationship per person.
+  - Answers stay hidden until you've answered too.
+  - Profiles and cravings are read-only from the browser.
+  - Photos are locked to their owner.
+  - Invite codes are random, and error messages are plain.
+  - The app sends security headers with a content security policy.
+  - A dead login is refreshed once, then signed out.
+- **Redesigns:**
+  - Dashboard: a year-together timeline.
+  - Sidebar.
+  - Partner page: a live together counter.
+  - Cravings page.
+  - Notifications: a day-by-day timeline.
+  - Love letters: a desk, an envelope box, and sealed letters.
+  - Daily question: a deck with face-down answers.
+  - Profile page.
+  - Cycle tracker.
+- **Faster loading:** cached data (kept on the device only with consent), parallel dashboard loading with card-shaped skeletons, and lazy-loaded notifications and letters.
+- **frontend/DESIGN.md**, the design system every page follows.
+
+### August 2026
+- Moved the backend from an Express server to Supabase Edge Functions.
+- New partner and cravings pages.
+
+### July 2026
+- First version of the app: dashboard, cravings board, love letters with Spotify, daily Q&A with a blind reveal and history, cycle tracker with predictions, partner view, notifications, profile, account deletion, password reset, and 210+ seeded questions.
+
+### June 2026
+- Project start: the database schema with RLS, and the first backend.
+
+---
 
 <p align="center">
-  Made with ❤️ by <a href="https://github.com/takezo06">takezo06</a>
+  Made by <a href="https://github.com/takezo06">takezo06</a>
 </p>
