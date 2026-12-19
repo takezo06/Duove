@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import axios from 'axios';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { relationshipYear } from '../lib/relationshipYear';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { refreshRelationship, useMyProfile, useStats } from '../hooks/useShared';
 import { plural } from '../lib/plural';
 import { ordinal } from '../lib/ordinal';
@@ -28,6 +28,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useOffline } from '../hooks/useOffline';
+import { apiError } from '../lib/apiError';
 
 const longDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -65,6 +66,21 @@ function span(r: ReturnType<typeof relationshipYear>) {
 
 const fmt = (n: number) => n.toLocaleString();
 
+// The invite code you made and nobody has used yet, or null
+async function fetchPendingInviteCode(): Promise<string | null> {
+  try {
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const res = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/relationships/pending?_t=${Date.now()}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return res.data?.invite_code ?? null;
+  } catch {
+    return null; // no pending invite
+  }
+}
+
 export function Partner() {
   const offline = useOffline();
   usePageTitle('Partner');
@@ -91,19 +107,14 @@ export function Partner() {
   const [copied, setCopied] = useState(false);
 
   // ---------- Data fetching ----------
-  const fetchPendingInvite = async () => {
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token;
-      if (!token) return;
-      const res = await axios.get(
-        `${import.meta.env.VITE_BACKEND_URL}/relationships/pending?_t=${Date.now()}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (res.data?.invite_code) setInviteCode(res.data.invite_code);
-    } catch { /* no pending invite */ }
-  };
-
-  useEffect(() => { fetchPendingInvite(); }, []);
+  // An invite you already made shows again when you come back to this page
+  useEffect(() => {
+    let cancelled = false;
+    fetchPendingInviteCode().then((code) => {
+      if (code && !cancelled) setInviteCode(code);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // Ticks once a second so the Together counters run live
   const [now, setNow] = useState(() => Date.now());
@@ -124,8 +135,8 @@ export function Partner() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setInviteCode(res.data.invite_code);
-    } catch (err: any) {
-      setJoinError(err.response?.data?.error || 'Failed to generate invite code.');
+    } catch (err) {
+      setJoinError(apiError(err, 'Failed to generate invite code.'));
     } finally { setGeneratingInvite(false); }
   };
 
@@ -142,8 +153,8 @@ export function Partner() {
       );
       await refreshRelationship();
       setJoinCode('');
-    } catch (err: any) {
-      setJoinError(err.response?.data?.error || 'Failed to join. Check the code and try again.');
+    } catch (err) {
+      setJoinError(apiError(err, 'Failed to join. Check the code and try again.'));
     } finally { setJoining(false); }
   };
 

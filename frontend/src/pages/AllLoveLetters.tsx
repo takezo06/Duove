@@ -12,7 +12,7 @@ import { groupByDate } from '../lib/groupByDate';
 import { openLetter as breakSeal } from '../lib/openLetter';
 import { plural } from '../lib/plural';
 import { saveLetters, savedLetters } from '../lib/savedLetters';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { useRelationship, useStats } from '../hooks/useShared';
 
 const PAGE = 30;

@@ -5,7 +5,7 @@ import { cycleModel, today, type Phase } from '../lib/cycle';
 import { tracks } from './useCycle';
 import { useHormonal } from './useHormonal';
 import { useCravings, useMyProfile, useOverview, useStats } from './useShared';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 
 // Per-tile fields: undefined = still loading, null / [] = loaded, nothing there
 export interface DashboardData {

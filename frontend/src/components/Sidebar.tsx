@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { forgetPushOnSignOut } from '../lib/push';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/auth';
 import { useMyProfile } from '../hooks/useShared';
 import {
   Home,
@@ -45,6 +45,28 @@ const MIN_WIDTH = 64;
 const MAX_WIDTH = 400;
 const DEFAULT_WIDTH = 256;
 const MOBILE_BREAKPOINT = 768;
+
+// The unread notifications count, or null if it couldn't be loaded
+async function fetchUnreadCount(): Promise<number | null> {
+  try {
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const res = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/notifications/unread-count`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return res.data.count || 0;
+  } catch (err) {
+    console.error('Error fetching unread count:', err);
+    return null;
+  }
+}
+
+// While the sidebar is dragged, the whole page shows the resize cursor and text can't be selected
+function setPageDragging(dragging: boolean) {
+  document.body.style.cursor = dragging ? 'col-resize' : '';
+  document.body.style.userSelect = dragging ? 'none' : '';
+}
 
 export function Sidebar() {
   const location = useLocation();
@@ -90,9 +112,9 @@ export function Sidebar() {
         const savedCollapsed = localStorage.getItem('sidebar-collapsed');
         const savedWidth = localStorage.getItem('sidebar-width');
         if (savedCollapsed !== null) setIsCollapsed(savedCollapsed === 'true');
-        if (savedWidth) setWidth(parseInt(savedWidth, 10));
-        else setWidth(DEFAULT_WIDTH);
-        widthRef.current = width;
+        const nextWidth = savedWidth ? parseInt(savedWidth, 10) : DEFAULT_WIDTH;
+        setWidth(nextWidth);
+        widthRef.current = nextWidth;
       }
     };
 
@@ -114,25 +136,20 @@ export function Sidebar() {
   const loadingUser = profile === undefined && !profileError;
 
   // ---- Unread count ----
-  const fetchUnreadCount = async () => {
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token;
-      if (!token) return;
-      const res = await axios.get(
-        `${import.meta.env.VITE_BACKEND_URL}/notifications/unread-count`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setUnreadCount(res.data.count || 0);
-    } catch (err) {
-      console.error('Error fetching unread count:', err);
-    }
-  };
-
+  // Loads now, and again whenever the Notifications page marks everything read
   useEffect(() => {
-    fetchUnreadCount();
-    const handleNotificationsRead = () => fetchUnreadCount();
-    window.addEventListener('notifications-read', handleNotificationsRead);
-    return () => window.removeEventListener('notifications-read', handleNotificationsRead);
+    let cancelled = false;
+    const refresh = () => {
+      fetchUnreadCount().then((count) => {
+        if (count !== null && !cancelled) setUnreadCount(count);
+      });
+    };
+    refresh();
+    window.addEventListener('notifications-read', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('notifications-read', refresh);
+    };
   }, []);
 
   // ---- Persist width/collapse ----
@@ -165,8 +182,7 @@ export function Sidebar() {
     startWidth.current = widthRef.current;
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
+    setPageDragging(true);
     if (sidebarRef.current) {
       sidebarRef.current.style.transition = 'none';
       sidebarRef.current.style.willChange = 'width';
@@ -193,8 +209,7 @@ export function Sidebar() {
     isDragging.current = false;
     document.removeEventListener('mousemove', handleMouseMove);
     document.removeEventListener('mouseup', handleMouseUp);
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
+    setPageDragging(false);
     if (sidebarRef.current) {
       sidebarRef.current.style.transition = '';
       sidebarRef.current.style.willChange = '';
