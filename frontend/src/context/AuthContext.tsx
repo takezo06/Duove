@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { forgetPushOnSignOut } from '../lib/push';
 import { clearCache } from '../lib/cache';
 import { Session, User } from '@supabase/supabase-js';
 
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = async () => {
+    await forgetPushOnSignOut();
     await supabase.auth.signOut();
   };
 

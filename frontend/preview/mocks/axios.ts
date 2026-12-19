@@ -9,6 +9,8 @@ const notFound = () => Promise.reject({ response: { status: 404, data: { error: 
 const forbidden = () => Promise.reject({ response: { status: 403, data: { error: 'Only the partner with periods sets contraception here.' } } });
 const tracksCycle = (p: typeof d.me | typeof d.partner) => showsCycle(p.has_periods, d.periods[p.id].length);
 const contraOf = () => d.contraception[d.me.id];
+// push preferences per event kind, all on by default
+const pushPrefs: Record<string, boolean> = { letter: true, craving_added: true, craving_fulfilled: true, qa_answered: true, qa_revealed: true, partner_joined: true };
 const pathOf = (url: string) => new URL(url, location.origin).pathname.replace(/^.*\/functions\/v1/, '');
 
 // ?slow: every GET waits a random 1-3s so loading states can be checked
@@ -82,6 +84,8 @@ async function get(url: string, config: { params?: Record<string, unknown> } = {
     const older = q.before ? d.notifications.filter((n) => n.created_at < String(q.before)) : d.notifications;
     return ok(older.slice(0, Number(q.limit) || 30));
   }
+  if (path === '/push/prefs') return ok({ ...pushPrefs });
+  if (path === '/push/key') return ok({ publicKey: '' });
   if (path === '/profile') return ok({ ...d.me, created_at: d.stats.user.account_created });
   console.warn('[mock axios] unmocked GET', path);
   return ok({});
@@ -102,6 +106,12 @@ async function patch(url: string, body: Record<string, string | null> = {}): Pro
     const i = mine.findIndex((p) => p.id === period[1]);
     mine[i] = { ...mine[i], ...body };
     return ok(mine[i]);
+  }
+  if (pathOf(url) === '/push/prefs') {
+    // like the function: only known kinds with boolean values count, the rest is ignored
+    const incoming = body as unknown as Record<string, unknown>;
+    for (const k of Object.keys(pushPrefs)) if (typeof incoming[k] === 'boolean') pushPrefs[k] = incoming[k] as boolean;
+    return ok({ ...pushPrefs });
   }
   if (pathOf(url) === '/profile') {
     if (body.avatar_url) body = { ...body, avatar_url: photos.get(new URL(body.avatar_url).pathname) ?? body.avatar_url };
@@ -128,6 +138,7 @@ async function post(url: string, body: Record<string, string> = {}, config: { on
   const path = pathOf(url);
   if (path.startsWith('/storage/v1/object/avatars/') || path.startsWith('/storage/v1/object/letter-images/'))
     return uploadPhoto(path, body as unknown as Blob, config.onUploadProgress);
+  if (path === '/push/subscribe' || path === '/push/unsubscribe') return ok({ ok: true });
   if (path === '/cravings')
     d.setCravings([{ id: crypto.randomUUID(), content: body.content, category: body.category, fulfilled: false, user_id: d.me.id, created_at: new Date().toISOString() }, ...d.cravings]);
   const opening = path.match(/^\/love-letters\/(.+)\/open$/);
