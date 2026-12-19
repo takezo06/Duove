@@ -10,6 +10,7 @@ import { plural } from '../lib/plural';
 import { ordinal } from '../lib/ordinal';
 import { FILL_MS, prefersReducedMotion } from '../lib/celebrate';
 import { useInViewOnce } from '../hooks/useInViewOnce';
+import { usePageLanded } from '../hooks/usePageLanded';
 import { HeartBurst } from '../components/HeartBurst';
 import { Avatar, Badge, BadgeBar, CardHeader, InlineBar, Stat, focusRing, iconClass, primaryButton, secondaryButton, surface } from '../components/Card';
 import {
@@ -35,7 +36,9 @@ const longDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', 
 // How far through the month, from monthsary to monthsary. Each visit the fill grows to today once
 // it's on screen and hearts pop from its end; more on the monthsary itself (DESIGN.md section 10).
 function MonthsaryBar({ progress, today }: { progress: number; today: boolean }) {
-  const [ref, seen] = useInViewOnce<HTMLDivElement>();
+  const [ref, inView] = useInViewOnce<HTMLDivElement>();
+  const landed = usePageLanded();
+  const seen = inView && landed; // wait for the page entrance to land
   const reduce = prefersReducedMotion();
   const fill = seen || reduce ? progress : 0;
   return (

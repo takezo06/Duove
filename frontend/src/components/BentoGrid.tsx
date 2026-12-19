@@ -6,6 +6,7 @@ import { relationshipYear } from '../lib/relationshipYear';
 import { FILL_MS, claimToday, confettiAnniversary, confettiFrom, fillDelay, prefersReducedMotion } from '../lib/celebrate';
 import { ordinal } from '../lib/ordinal';
 import { useInViewOnce } from '../hooks/useInViewOnce';
+import { usePageLanded } from '../hooks/usePageLanded';
 import { HeartBurst } from './HeartBurst';
 import { Avatar, Badge, BadgeBar, CardHeader, InlineBar, focusRing, iconClass, inset, primaryButton, surface } from './Card';
 import { plural } from '../lib/plural';
@@ -85,7 +86,9 @@ const yearWords = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight
 // the fill grows to today once it's on screen and a heart pops at the marker (DESIGN.md section 10).
 // On a monthsary or the anniversary there are more hearts and, once that day, confetti.
 function YearTogether({ year }: { year: ReturnType<typeof relationshipYear> }) {
-  const [trackRef, seen] = useInViewOnce<HTMLDivElement>();
+  const [trackRef, inView] = useInViewOnce<HTMLDivElement>();
+  const landed = usePageLanded();
+  const seen = inView && landed; // wait for the page entrance to land
   const monthsaryRef = useRef<HTMLDivElement>(null);
   const reduce = prefersReducedMotion();
   const fill = seen || reduce ? year.progress : 0;
