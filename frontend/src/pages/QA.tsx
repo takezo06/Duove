@@ -249,7 +249,7 @@ export function QA() {
 
     content = (
       <>
-        <Deck className="p-6 md:p-8">
+        <Deck className="p-6 md:p-8" shuffleKey={question.id}>
           <CardHeader
             icon={topicPending ? <span className="w-4 h-4 rounded-full bg-neutral-800 animate-pulse" aria-hidden /> : topicIcon(topic?.icon, iconClass)}
             title={

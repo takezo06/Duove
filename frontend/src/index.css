@@ -20,6 +20,49 @@
   .animate-settle { animation: none; }
 }
 
+/* Cut and pop (Deck with a shuffleKey, so only the Daily Q&A question; see DESIGN.md section 10):
+   the two cards behind square up with a small sideways jiggle, then the question is cut out of the
+   pile, tilted, and dropped back on top with a little bounce. 600ms in all. The keyframes use the
+   individual translate and rotate properties, which add to Tailwind's resting transform instead of
+   replacing it, so each card ends exactly where it rests. */
+@keyframes deck-square-far {
+  0% { translate: 0 0; rotate: 0deg; }
+  30% { translate: -4px 0; rotate: -0.6deg; }
+  65% { translate: 3px 0; rotate: 0.4deg; }
+  100% { translate: 0 0; rotate: 0deg; }
+}
+@keyframes deck-square-near {
+  0% { translate: 0 0; }
+  30% { translate: 3px 0; }
+  65% { translate: -2px 0; }
+  100% { translate: 0 0; }
+}
+.animate-deck-square-far {
+  animation: deck-square-far 240ms ease-in-out both;
+}
+.animate-deck-square-near {
+  animation: deck-square-near 240ms ease-in-out 30ms both;
+}
+@keyframes deck-cut {
+  0% { opacity: 0; translate: 0 16px; rotate: 0deg; animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  20% { opacity: 1; }
+  40% { translate: 0 -14px; rotate: -1.5deg; animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5); }
+  72% { translate: 0 3px; rotate: 0.3deg; animation-timing-function: ease-out; }
+  86% { translate: 0 -1px; rotate: 0deg; animation-timing-function: ease-in-out; }
+  100% { opacity: 1; translate: 0 0; rotate: 0deg; }
+}
+.animate-deck-cut {
+  animation: deck-cut 500ms 100ms both;
+}
+@keyframes deck-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-deck-square-far, .animate-deck-square-near { animation: none; }
+  .animate-deck-cut { animation: deck-fade 150ms ease-out both; }
+}
+
 /* A profile photo saving (AvatarProgress only, see DESIGN.md section 10):
    the ring fills with the upload, closes in emerald, a check draws in, then the mask lifts */
 .photo-ring {

@@ -111,13 +111,36 @@ export function Seal({ name, partner, className = '' }: { name: string; partner:
 
 // A card on top of its pile: two cards behind it, each narrower and lower so their edges step
 // out underneath, the last one slightly askew (half as much from md up, where the card is wide).
-// Drawn with borders and contrast (never a shadow) and still (no motion). `className` pads the top card.
-export function Deck({ className = '', children }: { className?: string; children: ReactNode }) {
+// Drawn with borders and contrast (never a shadow) and still, except on the Daily Q&A: there
+// `shuffleKey` (the question's id) plays the cut-and-pop each time a different card lands on top
+// (the pile squares up, the top card is cut out and dropped back on). `className` pads the top card.
+export function Deck({ className = '', shuffleKey, children }: { className?: string; shuffleKey?: string; children: ReactNode }) {
+  const far = useRef<HTMLDivElement>(null);
+  const near = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const shuffles = shuffleKey !== undefined;
+
+  // A new key replays the animation on the same elements, so focus inside the card (Skip) stays put.
+  // The first key just adds the classes, which starts it.
+  const lastKey = useRef(shuffleKey);
+  useEffect(() => {
+    if (shuffleKey === lastKey.current) return;
+    const replay = lastKey.current !== undefined && shuffleKey !== undefined;
+    lastKey.current = shuffleKey;
+    if (!replay) return;
+    for (const el of [far.current, near.current, top.current]) {
+      if (!el) continue;
+      el.style.animation = 'none';
+      void el.offsetWidth; // Restart the CSS animation
+      el.style.animation = '';
+    }
+  }, [shuffleKey]);
+
   return (
     <div className="relative pb-6">
-      <div aria-hidden className="absolute inset-x-6 md:inset-x-10 top-0 bottom-6 translate-y-6 rotate-1 md:rotate-[0.5deg] rounded-2xl bg-neutral-800 border border-neutral-700" />
-      <div aria-hidden className="absolute inset-x-3 md:inset-x-5 top-0 bottom-6 translate-y-3 rounded-2xl bg-neutral-900 border border-neutral-700" />
-      <div className={`relative ${surface} ${className}`}>{children}</div>
+      <div ref={far} aria-hidden className={`absolute inset-x-6 md:inset-x-10 top-0 bottom-6 translate-y-6 rotate-1 md:rotate-[0.5deg] rounded-2xl bg-neutral-800 border border-neutral-700 ${shuffles ? 'animate-deck-square-far' : ''}`} />
+      <div ref={near} aria-hidden className={`absolute inset-x-3 md:inset-x-5 top-0 bottom-6 translate-y-3 rounded-2xl bg-neutral-900 border border-neutral-700 ${shuffles ? 'animate-deck-square-near' : ''}`} />
+      <div ref={top} className={`relative ${surface} ${className} ${shuffles ? 'animate-deck-cut' : ''}`}>{children}</div>
     </div>
   );
 }
