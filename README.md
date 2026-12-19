@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/takezo06/duove/main/frontend/public/duove-logo.svg" alt="Duove logo" width="80" height="80" />
+  <img src="https://raw.githubusercontent.com/takezo06/duove/main/frontend/public/tab-icon.svg" alt="Duove logo" width="80" height="80" />
 </p>
 
 <h1 align="center">Duove</h1>
