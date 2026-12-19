@@ -17,3 +17,10 @@ duove-pitch/
 
 # Personal LinkedIn export: never committed
 Profile.pdf
+
+# Not part of the app: kept on this machine only
+CLAUDE.md
+.playwright-cli/
+.vscode/
+logo-samples/
+duove-deck/
