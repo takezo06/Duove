@@ -28,6 +28,8 @@ export default defineConfig({
       workbox: {
         // Every route is the SPA, as in vercel.json
         navigateFallback: '/index.html',
+        // Adds the push and notificationclick handlers to the generated service worker
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
