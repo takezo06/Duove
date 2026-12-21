@@ -214,7 +214,7 @@ async function del(url: string): Promise<Res> {
   return ok({});
 }
 
-// Offline (DevTools network throttling) every call fails like a real network error
+// Offline (DevTools, or `playwright-cli network-state-set offline`) every call fails like a real network error
 const online = <A extends unknown[]>(call: (...args: A) => Promise<Res>) => (...args: A) =>
   navigator.onLine ? call(...args) : Promise.reject(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
 

@@ -453,7 +453,7 @@ A page of its own (`/cycle/contraception`), linked from the cycle tracker's head
 - Tap targets are at least 40px (`h-10`, `w-10`, or `p-2.5` around a 20px icon).
 - **Tap first, hover second.** Everything a hover shows must also work by tap, so hovers can be generous with color but never carry meaning alone. `tailwind.config.js` sets `future.hoverOnlyWhenSupported`, so `hover:` only applies on devices with a real pointer and a tap never leaves a hover style stuck on a phone.
 - **Breakpoints:** `sm` (640) turns stacked header rows into rows. `md` (768) brings 2-column grids, larger padding, and the expanded sidebar (256px, so iPad portrait leaves about 516px of content). `lg` (1024) brings side-by-side layouts (the letters desk) and 3-column collections, which is iPad landscape. `xl` (1280) gives 4-column grids (dashboard, envelopes).
-- Check every change at **390px** and **1366px** (`npm run preview:mock`, one screenshot each). No horizontal scroll at 390px. Check iPad portrait (820) and landscape (1180) with `rustwright-shot <url> - --size 820x1180 --eval "<js>"` (column counts, overflow) instead of extra screenshots.
+- Check every change at **390px** and **1366px** (`npm run preview:mock`, one screenshot each). No horizontal scroll at 390px. Check iPad portrait (820) and landscape (1180) with `playwright-cli run-code` (column counts, overflow) instead of extra screenshots.
 
 ---
 
