@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import axios from 'axios';
 import { cycleModel, today, type Phase } from '../lib/cycle';
 import { tracks } from './useCycle';
+import { signedIn, useHome } from './useHome';
 import { useHormonal } from './useHormonal';
 import { useCravings, useMyProfile, useOverview, useStats } from './useShared';
 import { useAuth } from '../context/auth';
@@ -45,57 +44,39 @@ export interface DashboardData {
 
 export function useDashboardData(): DashboardData {
   const { user } = useAuth();
-  const profile = useMyProfile();
-  const stats = useStats();
-  const overview = useOverview();
+  const home = useHome();
+  const profile = useMyProfile(home.profile);
+  const stats = useStats(home.stats);
+  const overview = useOverview(home.overview);
   const relId = stats.data?.relationship.id;
-  const cravings = useCravings(relId);
+  const cravings = useCravings(relId, home.cravings);
   const [latestLetter, setLatestLetter] = useState<DashboardData['latestLetter']>();
   const [currentQuestion, setCurrentQuestion] = useState<DashboardData['currentQuestion']>();
   const [now] = useState(() => Date.now());
 
-  // Tiles only this page shows: they start at once and fill in as each one lands
+  // Tiles only this page shows
   useEffect(() => {
+    let live = true;
     const load = async () => {
-      const session = (await supabase.auth.getSession()).data.session;
-      if (!session) return;
-      const base = import.meta.env.VITE_BACKEND_URL;
-      const headers = { Authorization: `Bearer ${session.access_token}` };
-
-      axios
-        .get(`${base}/love-letters?limit=1`, { headers })
-        .then((res) => {
-          const letter = res.data[0];
-          setLatestLetter(letter ? { heading: letter.heading, sender_name: letter.sender_name } : null);
-        })
-        .catch(() => {
-          console.warn('Love letters not available');
-          setLatestLetter(null);
-        });
-
-      axios
-        .get(`${base}/qa/current`, { headers, params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone } })
-        .then((res) => {
-          const qa = res.data;
-          setCurrentQuestion(
-            qa?.question
-              ? { question_text: qa.question.question_text, youAnswered: !!qa.yourAnswer, partnerAnswered: !!qa.partnerAnswered }
-              : null,
-          );
-        })
-        .catch(() => {
-          console.warn('QA not available');
-          setCurrentQuestion(null);
-        });
+      if (!(await signedIn())) return;
+      home.letter().catch(() => {
+        console.warn('Love letters not available');
+        return null;
+      }).then((letter) => { if (live) setLatestLetter(letter); });
+      home.question().catch(() => {
+        console.warn('QA not available');
+        return null;
+      }).then((question) => { if (live) setCurrentQuestion(question); });
     };
     load();
-  }, []);
+    return () => { live = false; };
+  }, [home]);
 
   // Cycle tile: yours if you track one, else your partner's. Not paired or not reachable: its empty line.
   const o = overview.data;
   const who = o ? (tracks(o.me) ? o.me : tracks(o.partner) ? o.partner : null) : null;
   // Birth control changes the predictions, as on the cycle page
-  const hormonal = useHormonal(!!who, today());
+  const hormonal = useHormonal(!!who, today(), home.hormonal);
   const s = who && o && hormonal !== undefined && cycleModel(who.periods, today(), hormonal[who === o.me ? 'me' : 'partner'], { usual: who.usual, positiveTests: who.positiveTests }).summary;
   const cycle = (o === undefined && !overview.error) || (who && hormonal === undefined) ? undefined
     : s && o ? { phase: s.phase, daysUntilPeriod: s.daysUntil, late: s.late, cycleDay: s.day, length: s.length, whose: who === o.me ? null : o.partner.name }

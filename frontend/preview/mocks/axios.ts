@@ -22,6 +22,23 @@ async function get(url: string, config: { params?: Record<string, unknown> } = {
   const q = { ...Object.fromEntries(new URL(url, location.origin).searchParams), ...config.params };
   if (path.startsWith('/relationships/pending')) return ok(d.paired ? null : { invite_code: 'K7Q2M9XD' });
   if (!d.paired && /^\/(relationships|cycles|contraception|cravings|qa|love-letters)/.test(path)) return notFound();
+  if (path === '/home') {
+    // like the function: every piece its own route would answer, or nulls when not paired
+    const { display_name, avatar_url } = d.me;
+    const profile = { display_name, avatar_url };
+    if (!d.paired) return ok({ profile, stats: null, overview: null, cravings: [], letter: null, question: null, contraception: null });
+    const base = url.replace(/\/home.*$/, '');
+    const piece = async (p: string) => (await get(base + p)).data as never;
+    const [overview, contraception]: [unknown, { me: { method: unknown }; partner: { shared: boolean; method?: unknown } }] = await Promise.all([piece('/cycles/overview'), piece('/contraception/overview')]);
+    const letter = d.letters[0];
+    const q0 = d.question;
+    return ok({
+      profile, stats: d.stats, overview, cravings: d.cravings,
+      letter: letter ? { heading: letter.heading, sender_name: letter.sender_name } : null,
+      question: q0 ? { question_text: q0.question.question_text, youAnswered: !!q0.yourAnswer, partnerAnswered: q0.partnerAnswered } : null,
+      contraception: { me: { method: contraception.me.method }, partner: contraception.partner.shared ? { shared: true, method: contraception.partner.method } : { shared: false } },
+    });
+  }
   if (path === '/relationships/stats') return ok(d.stats);
   if (path === '/relationships/me') return ok({ relationship: d.relationship, partner: d.partner });
   if (path === '/cravings') return ok(d.cravings);

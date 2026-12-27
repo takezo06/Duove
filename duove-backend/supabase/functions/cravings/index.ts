@@ -4,18 +4,8 @@ import { admin } from "../_shared/supabase.ts";
 import { openSession } from "../_shared/auth.ts";
 import { readRelationship } from "../_shared/relationship.ts";
 import { background } from "../_shared/background.ts";
+import { deleteDoneBefore, doneBefore, doneCutoff } from "../_shared/cravings.ts";
 import { notify } from "../_shared/push.ts";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-async function deleteDoneBefore(cutoff: number): Promise<void> {
-  const { error } = await admin
-    .from("cravings")
-    .delete()
-    .eq("fulfilled", true)
-    .lt("fulfilled_at", new Date(cutoff).toISOString());
-  if (error) console.error("cravings cleanup failed", error);
-}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
@@ -63,11 +53,9 @@ serve(async (req) => {
 
     // Cravings marked done more than 24 hours ago are over: leave them out of this answer,
     // and delete them without making the caller wait
-    const cutoff = Date.now() - DAY_MS;
+    const cutoff = doneCutoff();
     await background(deleteDoneBefore(cutoff));
-    return json(
-      relationship.cravings.filter((c) => !(c.fulfilled && c.fulfilled_at && Date.parse(c.fulfilled_at) < cutoff)),
-    );
+    return json(relationship.cravings.filter((c) => !doneBefore(c, cutoff)));
   }
 
   // POST /cravings
