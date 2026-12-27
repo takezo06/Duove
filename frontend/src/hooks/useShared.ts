@@ -67,7 +67,7 @@ const fetchRelationship = () => get<Relationship>('/relationships/me')
   })
   .catch(unpairedAsNull);
 // Every page reads stats.relationship unguarded: a body without it is an error, never cached
-const fetchStats = () => get<Stats>('/relationships/stats', { _t: Date.now() })
+const fetchStats = () => get<Stats>('/relationships/stats')
   .then((s) => {
     if (!s?.relationship) throw new Error('Unexpected stats response');
     return s;

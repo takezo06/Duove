@@ -989,3 +989,9 @@ ALTER TABLE "public"."contraception_methods" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."contraception_events" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE "public"."contraception_methods" FROM "anon", "authenticated";
 REVOKE ALL ON TABLE "public"."contraception_events" FROM "anon", "authenticated";
+
+-- Indexes for the lists the app reads most (2026-12-28_speed_indexes.sql)
+CREATE INDEX IF NOT EXISTS "idx_love_letters_relationship_created" ON "public"."love_letters" ("relationship_id", "created_at" DESC);
+CREATE INDEX IF NOT EXISTS "idx_cravings_relationship_created" ON "public"."cravings" ("relationship_id", "created_at" DESC);
+CREATE INDEX IF NOT EXISTS "idx_qa_answers_relationship_submitted" ON "public"."qa_answers" ("relationship_id", "submitted_at");
+CREATE INDEX IF NOT EXISTS "idx_cravings_fulfilled_at" ON "public"."cravings" ("fulfilled_at") WHERE "fulfilled";

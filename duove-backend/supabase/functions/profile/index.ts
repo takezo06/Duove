@@ -1,13 +1,19 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/profile/, "").replace(/\/+$/, "") || "/";
+
+  const session = openSession(req);
+  const profileRead = path === "/" && req.method === "GET"
+    ? session.prefetch((id) => admin.from("profiles").select("*").eq("id", id).single())
+    : null;
+  const userId = await session.verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -15,16 +21,9 @@ serve(async (req) => {
     });
   }
 
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/profile/, "").replace(/\/+$/, "") || "/";
-
   // GET /profile
-  if (path === "/" && req.method === "GET") {
-    const { data } = await admin
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
+  if (profileRead) {
+    const { data } = await profileRead;
     return new Response(JSON.stringify(data || {}), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

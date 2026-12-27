@@ -1,4 +1,5 @@
 import webpush from "npm:web-push@3.6.7";
+import { background } from "./background.ts";
 
 export type PushKind = "letter" | "craving_added" | "craving_fulfilled" | "qa_answered" | "qa_revealed" | "partner_joined";
 
@@ -32,21 +33,13 @@ function setupVapid(): boolean {
   return true;
 }
 
-// Supabase's runtime keeps the function alive for a promise handed to waitUntil after the response is sent
-declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-
 // Sends one push to every device of `to`, unless `to` turned `kind` off. Never throws; logs failures.
 // `from` is the acting user's id (used for {name}). Does nothing if to === from or VAPID env is missing.
 // Callers await this after their main write. On Supabase it returns at once and sends in the background,
 // so the person who acted never waits on push services.
 // deno-lint-ignore no-explicit-any
 export function notify(admin: any, opts: { to: string; from: string; kind: PushKind }): Promise<void> {
-  const sending = send(admin, opts);
-  if (typeof EdgeRuntime !== "undefined") {
-    EdgeRuntime.waitUntil(sending);
-    return Promise.resolve();
-  }
-  return sending;
+  return background(send(admin, opts));
 }
 
 // deno-lint-ignore no-explicit-any

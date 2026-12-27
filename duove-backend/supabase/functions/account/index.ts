@@ -1,14 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
 import { removeLetterPhotos } from "../_shared/letterPhotos.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const userId = await openSession(req).verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,

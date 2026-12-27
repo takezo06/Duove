@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
 import { partnerOf, type ActiveRelationship } from "../_shared/types.ts";
 
 // One entry in the notifications list, built from a craving or a letter
@@ -17,8 +18,15 @@ interface FeedItem {
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/notifications/, "").replace(/\/+$/, "") || "/";
+
+  const session = openSession(req);
+  const relationshipRead = session.prefetch(readRelationship);
+  const lastReadRead = path === "/unread-count" && req.method === "GET"
+    ? session.prefetch((id) => admin.from("profiles").select("last_read_at").eq("id", id).single())
+    : null;
+  const userId = await session.verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -26,20 +34,9 @@ serve(async (req) => {
     });
   }
 
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
-  }
+  const getActiveRelationship = async () => (await relationshipRead).data;
 
   const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
-
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/notifications/, "").replace(/\/+$/, "") || "/";
 
   // GET /notifications
   if (path === "/" && req.method === "GET") {
@@ -63,12 +60,12 @@ serve(async (req) => {
 
     let cravingsQuery = admin
       .from("cravings")
-      .select("*")
+      .select("id, content, fulfilled, created_at")
       .eq("relationship_id", relationship.id)
       .neq("user_id", userId);
     let lettersQuery = admin
       .from("love_letters")
-      .select("*")
+      .select("id, bouquet, created_at")
       .eq("relationship_id", relationship.id)
       .neq("sender_id", userId);
     if (before) {
@@ -114,31 +111,28 @@ serve(async (req) => {
   }
 
   // GET /notifications/unread-count
-  if (path === "/unread-count" && req.method === "GET") {
+  if (lastReadRead) {
     const relationship = await getActiveRelationship();
     if (!relationship) {
       return new Response(JSON.stringify({ count: 0 }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("last_read_at")
-      .eq("id", userId)
-      .single();
+    const { data: profile } = await lastReadRead;
     const lastReadAt = profile?.last_read_at || new Date(0).toISOString();
 
-    const { count: cravingsCount } = await admin
-      .from("cravings").select("*", { count: "exact", head: true })
-      .eq("relationship_id", relationship.id)
-      .neq("user_id", userId)
-      .gt("created_at", lastReadAt);
-
-    const { count: lettersCount } = await admin
-      .from("love_letters").select("*", { count: "exact", head: true })
-      .eq("relationship_id", relationship.id)
-      .neq("sender_id", userId)
-      .gt("created_at", lastReadAt);
+    const [{ count: cravingsCount }, { count: lettersCount }] = await Promise.all([
+      admin
+        .from("cravings").select("*", { count: "exact", head: true })
+        .eq("relationship_id", relationship.id)
+        .neq("user_id", userId)
+        .gt("created_at", lastReadAt),
+      admin
+        .from("love_letters").select("*", { count: "exact", head: true })
+        .eq("relationship_id", relationship.id)
+        .neq("sender_id", userId)
+        .gt("created_at", lastReadAt),
+    ]);
 
     return new Response(JSON.stringify({ count: (cravingsCount || 0) + (lettersCount || 0) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

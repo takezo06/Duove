@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
 import { removeLetterPhotos } from "../_shared/letterPhotos.ts";
 import { notify } from "../_shared/push.ts";
 import { partnerOf, type ActiveRelationship } from "../_shared/types.ts";
@@ -17,6 +18,16 @@ async function isPaired(admin: any, userId: string): Promise<boolean> {
     .limit(1);
   return (data?.length ?? 0) > 0;
 }
+
+// The invite code this person made and nobody has used yet
+const readPendingInvite = async (userId: string) =>
+  await admin
+    .from("relationships")
+    .select("invite_code")
+    .eq("user_id", userId)
+    .eq("status", "pending")
+    .limit(1)
+    .maybeSingle();
 
 // 32 characters with the look-alikes (0/O, 1/I) left out. 256 is a multiple of 32, so every
 // character is equally likely; 8 of them give about a trillion codes.
@@ -93,15 +104,6 @@ function getConversion(startDate: Date, endDate: Date): string {
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
-  if (!userId) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
   const url = new URL(req.url);
   // Path: /relationships/stats -> /stats, etc.
   const path = url.pathname
@@ -109,20 +111,26 @@ serve(async (req) => {
     .replace(/^\/relationships/, "")
     .replace(/\/+$/, "") || "/";
 
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
+  const session = openSession(req);
+  const relationshipRead = session.prefetch(readRelationship);
+  const joinedRead = path === "/stats" && req.method === "GET"
+    ? session.prefetch((id) => admin.from("profiles").select("created_at").eq("id", id).single())
+    : null;
+  const pendingRead = path === "/pending" && req.method === "GET" ? session.prefetch(readPendingInvite) : null;
+  const userId = await session.verified;
+  if (!userId) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
+
+  const getActiveRelationship = async () => (await relationshipRead).data;
 
   const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
   // GET /relationships/stats
-  if (path === "/stats" && req.method === "GET") {
+  if (joinedRead) {
     const relationship = await getActiveRelationship();
     if (!relationship) {
       return new Response(JSON.stringify({ error: "No active relationship found" }), {
@@ -133,40 +141,37 @@ serve(async (req) => {
 
     const partnerId = getPartnerId(relationship);
 
-    // User profile (created_at)
-    const { data: userData } = await admin
-      .from("profiles")
-      .select("created_at")
-      .eq("id", userId)
-      .single();
-
-    // Partner profile (display_name, avatar_url, created_at)
-    const { data: partnerProfile } = await admin
-      .from("profiles")
-      .select("display_name, avatar_url, created_at")
-      .eq("id", partnerId)
-      .single();
+    const [
+      { data: userData },
+      { data: partnerProfile },
+      { count: cravingsCount },
+      { count: lettersSent },
+      { count: lettersReceived },
+    ] = await Promise.all([
+      joinedRead,
+      admin
+        .from("profiles")
+        .select("display_name, avatar_url, created_at")
+        .eq("id", partnerId)
+        .single(),
+      admin
+        .from("cravings")
+        .select("*", { count: "exact", head: true })
+        .eq("relationship_id", relationship.id)
+        .is("archived_at", null),
+      admin
+        .from("love_letters")
+        .select("*", { count: "exact", head: true })
+        .eq("relationship_id", relationship.id)
+        .eq("sender_id", userId),
+      admin
+        .from("love_letters")
+        .select("*", { count: "exact", head: true })
+        .eq("relationship_id", relationship.id)
+        .neq("sender_id", userId),
+    ]);
     const partnerDisplay = partnerProfile?.display_name || "Partner";
     const partnerAvatar = partnerProfile?.avatar_url || null;
-
-    // Counts
-    const { count: cravingsCount } = await admin
-      .from("cravings")
-      .select("*", { count: "exact", head: true })
-      .eq("relationship_id", relationship.id)
-      .is("archived_at", null);
-
-    const { count: lettersSent } = await admin
-      .from("love_letters")
-      .select("*", { count: "exact", head: true })
-      .eq("relationship_id", relationship.id)
-      .eq("sender_id", userId);
-
-    const { count: lettersReceived } = await admin
-      .from("love_letters")
-      .select("*", { count: "exact", head: true })
-      .eq("relationship_id", relationship.id)
-      .neq("sender_id", userId);
 
     // Durations
     const now = new Date();
@@ -303,14 +308,8 @@ serve(async (req) => {
   }
 
   // GET /relationships/pending
-  if (path === "/pending" && req.method === "GET") {
-    const { data } = await admin
-      .from("relationships")
-      .select("invite_code")
-      .eq("user_id", userId)
-      .eq("status", "pending")
-      .limit(1)
-      .maybeSingle();
+  if (pendingRead) {
+    const { data } = await pendingRead;
     if (!data) {
       return new Response(JSON.stringify({ error: "No pending invite" }), {
         status: 404,
@@ -328,13 +327,7 @@ serve(async (req) => {
       return alreadyPaired("You're already paired");
     }
     // One open invite per person: hand back the one that exists instead of piling up codes
-    const { data: existing } = await admin
-      .from("relationships")
-      .select("invite_code")
-      .eq("user_id", userId)
-      .eq("status", "pending")
-      .limit(1)
-      .maybeSingle();
+    const { data: existing } = await readPendingInvite(userId);
     if (existing) {
       return new Response(JSON.stringify({ invite_code: existing.invite_code }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

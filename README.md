@@ -100,7 +100,7 @@ duove/
 │   │   ├── schema.sql       # The full schema
 │   │   └── YYYY-MM-DD_*.sql # Migrations, run in date order
 │   └── supabase/functions/
-│       ├── _shared/         # auth, cors, clients, letter photos, push sender, shared row types
+│       ├── _shared/         # auth, cors, admin client, relationship lookup, background work, letter photos, push sender, shared row types
 │       ├── account/         # Delete your account
 │       ├── contraception/   # Methods and events
 │       ├── cravings/        # Board, toggle, delete
@@ -206,6 +206,7 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ## Changelog
 
 ### December 2026
+- **Faster backend:** each request starts its reads alongside the login check and runs independent queries together, browsers remember the CORS permission for two hours, and letters, cravings and answers have indexes that match how they're read.
 - **Celebrations:** the year track and the monthsary bar fill up to today, hearts pop at the end, and confetti marks a monthsary and the anniversary (once a day each).
 - **Motion:** pages fade in on every change with the sidebar highlight gliding along, each new daily question is dealt like a card, and letters from your partner open from their envelope on the desk. All of it respects reduced motion.
 - **Clean checks:** the frontend and the Edge Functions now pass lint and type-checks with no `any`, Node is pinned to 22, and build files no longer land next to the Vite config.
