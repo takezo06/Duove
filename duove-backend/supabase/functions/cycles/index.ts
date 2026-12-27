@@ -1,7 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
+import { addDays, cycleOverviewOf, hasPeriodsOf, latestToday, myCycleOf, periodsOf, sharesCycle } from "../_shared/cycle.ts";
 import { type CycleLog, partnerOf, type ActiveRelationship } from "../_shared/types.ts";
 
 // Cycle predictions are computed on the client (frontend/src/lib/cycle.ts) in the user's own
@@ -15,19 +17,11 @@ const MOODS = ["happy", "calm", "energetic", "emotional", "moody", "irritable", 
 const SEX = ["protected", "unprotected", "masturbation"];
 const TESTS = ["positive", "negative"]; // all the lists match frontend/src/components/cycle/constants.ts
 const MAX_PERIOD = 14; // same as the client
-// Same rule as showsCycle in the client: a yes, or no answer and at least this many logged periods
-const MIN_PERIODS_TO_SHOW = 2;
-const sharesCycle = (hasPeriods: boolean | null, periods: number) =>
-  hasPeriods === true || (hasPeriods === null && periods >= MIN_PERIODS_TO_SHOW);
 
 // Calendar-day strings, timezone free
 const isDay = (v: unknown): v is string =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-// The latest "today" anywhere on Earth (UTC+14), so nobody's today is rejected as the future
-const latestToday = () => addDays(new Date().toISOString().slice(0, 10), 1);
-
 type Period = { id: string; start_date: string; end_date: string | null };
 // The span a period blocks for another start: at least 10 days, 14 while it's still open (as in the client)
 const blocked = (p: Period): [string, string] => [
@@ -35,20 +29,45 @@ const blocked = (p: Period): [string, string] => [
   p.end_date ? [p.end_date, addDays(p.start_date, 9)].sort()[1] : addDays(p.start_date, MAX_PERIOD - 1),
 ];
 
+// Someone's daily logs, oldest first. For a partner's, check partnerShares before answering with them.
+async function symptomLogsOf(id: string, from: string | null, to: string | null) {
+  let query = admin.from("daily_symptom_logs").select("*").eq("user_id", id);
+  if (from) query = query.gte("log_date", from);
+  if (to) query = query.lte("log_date", to);
+  return await query.order("log_date", { ascending: true });
+}
+
 // Anything unexpected (a failed read) is a 500 with a message, never a half-checked write
 serve((req) =>
-  handle(req).catch((err) =>
-    new Response(JSON.stringify({ error: err?.message || "Something went wrong. Try again." }), {
+  handle(req).catch((err) => {
+    // Database errors name tables and columns: log them here, never send them to the browser
+    console.error("cycles crashed", err);
+    return new Response(JSON.stringify({ error: "Something went wrong. Try again." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    })
-  )
+    });
+  })
 );
 
 async function handle(req: Request) {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  let path = url.pathname.replace(/^\/cycles/, "").replace(/\/+$/, "");
+  if (!path) path = "/stats";
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const badRange = !!(from && !isDay(from)) || !!(to && !isDay(to));
+
+  // The reads that only need the caller's own id start alongside the login check
+  const session = openSession(req);
+  const relationshipRead = session.prefetch(readRelationship);
+  const mineRead = path === "/overview" && req.method === "GET"
+    ? session.prefetch(myCycleOf)
+    : null;
+  const myLogsRead = path === "/symptoms" && req.method === "GET" && !badRange
+    ? session.prefetch((id) => symptomLogsOf(id, from, to))
+    : null;
+  const userId = await session.verified;
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   // Database errors name tables and columns: log them here, never send them to the browser
@@ -58,49 +77,16 @@ async function handle(req: Request) {
   };
   if (!userId) return json({ error: "Unauthorized" }, 401);
 
-  const url = new URL(req.url);
-  let path = url.pathname.replace(/^\/cycles/, "").replace(/\/+$/, "");
-  if (!path) path = "/stats";
-
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
-  }
+  const getActiveRelationship = async () => (await relationshipRead).data;
 
   const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
-  const periodsOf = async (id: string) => {
-    const { data, error } = await admin.from("cycle_logs").select("id, start_date, end_date").eq("user_id", id).order("start_date", { ascending: true });
-    if (error) throw error; // never check an overlap against a list that didn't load
-    return data || [];
-  };
-  // profiles.has_periods is the answer to "Do you have periods?" (null until asked). Read with select("*")
-  // so a database without the column yet reads as "not answered" instead of failing.
-  const hasPeriodsOf = (row: Record<string, unknown> | null | undefined) =>
-    typeof row?.has_periods === "boolean" ? row.has_periods : null;
-  // The usual cycle and period length from the profile (null when not set, or before the columns exist)
-  const usualOf = (row: Record<string, unknown> | null | undefined) => ({
-    cycle: typeof row?.usual_cycle_length === "number" ? row.usual_cycle_length : null,
-    period: typeof row?.usual_period_length === "number" ? row.usual_period_length : null,
-  });
-  // Days with a positive ovulation test in the last 400 days: they place ovulation in the predictions.
-  // A database without the column yet reads as none rather than failing the page.
-  async function positiveTestsOf(id: string) {
-    const { data, error } = await admin
-      .from("daily_symptom_logs").select("log_date").eq("user_id", id).eq("ovulation_test", "positive")
-      .gte("log_date", addDays(latestToday(), -400)).order("log_date", { ascending: true });
-    if (error) console.error("cycles ovulation tests not read", error.message);
-    return error ? [] : (data ?? []).map((r: { log_date: string }) => r.log_date);
-  }
   // Whether this partner's cycle is shared at all (nothing is, until they say yes or have 2+ periods)
   async function partnerShares(id: string) {
-    const { data } = await admin.from("profiles").select("*").eq("id", id).maybeSingle();
-    const { count } = await admin.from("cycle_logs").select("id", { count: "exact", head: true }).eq("user_id", id);
+    const [{ data }, { count }] = await Promise.all([
+      admin.from("profiles").select("*").eq("id", id).maybeSingle(),
+      admin.from("cycle_logs").select("id", { count: "exact", head: true }).eq("user_id", id),
+    ]);
     return sharesCycle(hasPeriodsOf(data), count ?? 0);
   }
 
@@ -122,48 +108,28 @@ async function handle(req: Request) {
 
   // GET /cycles/overview: both partners' answers, periods, usual lengths and positive ovulation test days.
   // A partner's cycle data comes only when their cycle is shared (sharesCycle). 404 when not paired.
-  if (path === "/overview" && req.method === "GET") {
+  if (mineRead) {
     const relationship = await getActiveRelationship();
     if (!relationship) return json({ error: "No active relationship" }, 404);
-    const partnerId = getPartnerId(relationship);
-    const [{ data: profiles, error }, mine, theirs, myTests] = await Promise.all([
-      admin.from("profiles").select("*").in("id", [userId, partnerId]),
-      periodsOf(userId),
-      periodsOf(partnerId),
-      positiveTestsOf(userId),
-    ]);
-    if (error) return failed(error);
-    const profile = (id: string) => profiles?.find((p) => p.id === id);
-    const partnerHasPeriods = hasPeriodsOf(profile(partnerId));
-    const shared = sharesCycle(partnerHasPeriods, theirs.length);
-    return json({
-      me: { name: profile(userId)?.display_name || "You", hasPeriods: hasPeriodsOf(profile(userId)), periods: mine, usual: usualOf(profile(userId)), positiveTests: myTests },
-      partner: {
-        name: profile(partnerId)?.display_name || "Partner",
-        hasPeriods: partnerHasPeriods,
-        periods: shared ? theirs : [],
-        usual: shared ? usualOf(profile(partnerId)) : { cycle: null, period: null },
-        positiveTests: shared ? await positiveTestsOf(partnerId) : [],
-      },
-    });
+    return json(await cycleOverviewOf(relationship, userId, mineRead));
   }
 
   // GET /cycles/symptoms and /cycles/partner/symptoms ?from&to
   if ((path === "/symptoms" || path === "/partner/symptoms") && req.method === "GET") {
-    let ownerId = userId;
+    let logs = myLogsRead && await myLogsRead;
     if (path === "/partner/symptoms") {
       const relationship = await getActiveRelationship();
       if (!relationship) return json([]);
-      ownerId = getPartnerId(relationship);
-      if (!(await partnerShares(ownerId))) return json([]);
+      const partnerId = getPartnerId(relationship);
+      const [shares, theirs] = await Promise.all([
+        partnerShares(partnerId),
+        badRange ? null : symptomLogsOf(partnerId, from, to),
+      ]);
+      if (!shares) return json([]);
+      logs = theirs;
     }
-    const from = url.searchParams.get("from");
-    const to = url.searchParams.get("to");
-    if ((from && !isDay(from)) || (to && !isDay(to))) return json({ error: "Dates must look like 2026-10-17" }, 400);
-    let query = admin.from("daily_symptom_logs").select("*").eq("user_id", ownerId);
-    if (from) query = query.gte("log_date", from);
-    if (to) query = query.lte("log_date", to);
-    const { data, error } = await query.order("log_date", { ascending: true });
+    if (!logs) return json({ error: "Dates must look like 2026-10-17" }, 400); // only a bad range skips the read
+    const { data, error } = logs;
     if (error) return failed(error);
     return json(data || []);
   }

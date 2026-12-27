@@ -28,7 +28,7 @@ async function fetchNotifications(before?: string): Promise<Notification[]> {
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/notifications`, {
     headers: { Authorization: `Bearer ${token}` },
-    params: { limit: PAGE, before, _t: Date.now() },
+    params: { limit: PAGE, before },
   });
   return res.data;
 }

@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
 import { isOwnPhotoPath, signPhoto, signPhotos } from "../_shared/letterPhotos.ts";
 import { notify } from "../_shared/push.ts";
 
@@ -20,6 +21,24 @@ interface SpotifySearch {
   };
 }
 
+// Spotify's app token lasts an hour and is the same for everyone, so searches share one until it's nearly up
+let spotifyToken: { value: string; expiresAt: number } | null = null;
+async function getSpotifyToken(): Promise<string | null> {
+  if (spotifyToken && spotifyToken.expiresAt > Date.now()) return spotifyToken.value;
+  const res = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic " + btoa(`${Deno.env.get("SPOTIFY_CLIENT_ID")}:${Deno.env.get("SPOTIFY_CLIENT_SECRET")}`)
+    },
+    body: new URLSearchParams({ grant_type: "client_credentials" }).toString(),
+  });
+  if (!res.ok) return null;
+  const { access_token, expires_in } = await res.json();
+  spotifyToken = { value: access_token, expiresAt: Date.now() + ((expires_in ?? 0) - 60) * 1000 };
+  return access_token;
+}
+
 function cleanBouquet(v: unknown): { ok: true; value: unknown } | { ok: false } {
   if (v === undefined || v === null) return { ok: true, value: null };
   if (typeof v !== "object" || Array.isArray(v)) return { ok: false };
@@ -36,16 +55,41 @@ function cleanBouquet(v: unknown): { ok: true; value: unknown } | { ok: false } 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/love-letters/, "").replace(/\/+$/, "") || "/";
+
+  // GET /love-letters: ?id is one letter, else a page. Cursor paging: `before` is the created_at of the
+  // oldest letter the client already has.
+  // ponytail: letters sharing the exact same microsecond would be skipped; add an id tiebreak if that ever happens
+  const listing = path === "/" && req.method === "GET";
+  const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "20") || 20, 1), 100);
+  const letterId = url.searchParams.get("id");
+  const before = url.searchParams.get("before");
+  const badCursor = !!before && Number.isNaN(Date.parse(before));
+
+  const session = openSession(req);
+  // A page of letters comes with the relationship in one query; everything else only needs the relationship
+  const pageRead = listing && !letterId && !badCursor
+    ? session.prefetch((id) => {
+      let query = admin
+        .from("relationships")
+        .select("id, love_letters(*)")
+        .or(`user_id.eq.${id},partner_id.eq.${id}`)
+        .eq("status", "active");
+      if (before) query = query.lt("love_letters.created_at", before);
+      return query
+        .order("created_at", { referencedTable: "love_letters", ascending: false })
+        .limit(limit, { referencedTable: "love_letters" })
+        .maybeSingle();
+    })
+    : null;
+  const relationshipRead = pageRead || path === "/search-song" ? null : session.prefetch(readRelationship);
+  const userId = await session.verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/love-letters/, "").replace(/\/+$/, "") || "/";
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -56,35 +100,19 @@ serve(async (req) => {
   };
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
-  }
+  const getActiveRelationship = async () => (await relationshipRead)?.data;
 
-  // GET /love-letters
-  if (path === "/" && req.method === "GET") {
+  if (pageRead) {
+    const { data, error } = await pageRead;
+    if (error) return failed(error);
+    return json(await signPhotos(admin, data?.love_letters ?? []));
+  }
+  if (listing) {
     const relationship = await getActiveRelationship();
     if (!relationship) return json([]);
-    const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "20") || 20, 1), 100);
-    const letterId = url.searchParams.get("id");
-    // Cursor paging: `before` is the created_at of the oldest letter the client already has.
-    // ponytail: letters sharing the exact same microsecond would be skipped; add an id tiebreak if that ever happens
-    const before = url.searchParams.get("before");
-    if (before && Number.isNaN(Date.parse(before))) return json({ error: "Invalid before cursor" }, 400);
-    let query;
-    if (letterId) {
-      query = admin.from("love_letters").select("*").eq("id", letterId).eq("relationship_id", relationship.id);
-    } else {
-      query = admin.from("love_letters").select("*").eq("relationship_id", relationship.id);
-      if (before) query = query.lt("created_at", before);
-      query = query.order("created_at", { ascending: false }).limit(limit);
-    }
-    const { data, error } = await query;
+    if (badCursor) return json({ error: "Invalid before cursor" }, 400);
+    const { data, error } = await admin
+      .from("love_letters").select("*").eq("id", letterId).eq("relationship_id", relationship.id);
     if (error) return failed(error);
     return json(await signPhotos(admin, data || []));
   }
@@ -166,20 +194,19 @@ serve(async (req) => {
   if (path === "/search-song" && req.method === "GET") {
     const q = url.searchParams.get("q")?.trim();
     if (!q) return json([]);
-    const tokenRes = await fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Authorization": "Basic " + btoa(`${Deno.env.get("SPOTIFY_CLIENT_ID")}:${Deno.env.get("SPOTIFY_CLIENT_SECRET")}`)
-      },
-      body: new URLSearchParams({ grant_type: "client_credentials" }).toString(),
-    });
-    if (!tokenRes.ok) return json({ error: "Song search is unavailable right now" }, 502);
-    const spotifyData = await tokenRes.json();
-    const searchRes = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(q)}&type=track&limit=10`, {
-      headers: { Authorization: `Bearer ${spotifyData.access_token}` }
-    });
-    if (!searchRes.ok) return json({ error: "Song search is unavailable right now" }, 502);
+    const search = async () => {
+      const token = await getSpotifyToken();
+      return token && await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(q)}&type=track&limit=10`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    };
+    let searchRes = await search();
+    if (searchRes && searchRes.status === 401) {
+      // The shared token was revoked early: get a new one and try once more
+      spotifyToken = null;
+      searchRes = await search();
+    }
+    if (!searchRes || !searchRes.ok) return json({ error: "Song search is unavailable right now" }, 502);
     const searchData: SpotifySearch = await searchRes.json();
     const tracks = searchData.tracks?.items.map((item) => ({
       id: item.id,

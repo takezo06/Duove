@@ -1,14 +1,34 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
+import { background } from "../_shared/background.ts";
+import { deleteDoneBefore, doneBefore, doneCutoff } from "../_shared/cravings.ts";
 import { notify } from "../_shared/push.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  // Remove /cravings prefix; default to "/"
+  const path = url.pathname.replace(/^\/cravings/, "").replace(/\/+$/, "") || "/";
+
+  const session = openSession(req);
+  // The list comes with the relationship in one query; everything else only needs the relationship
+  const listRead = path === "/" && req.method === "GET"
+    ? session.prefetch((id) =>
+      admin
+        .from("relationships")
+        .select("id, cravings(*)")
+        .or(`user_id.eq.${id},partner_id.eq.${id}`)
+        .eq("status", "active")
+        .order("created_at", { referencedTable: "cravings", ascending: false })
+        .maybeSingle()
+    )
+    : null;
+  const relationshipRead = listRead ? null : session.prefetch(readRelationship);
+  const userId = await session.verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -16,44 +36,26 @@ serve(async (req) => {
     });
   }
 
-  const url = new URL(req.url);
-  // Remove /cravings prefix; default to "/"
-  const path = url.pathname.replace(/^\/cravings/, "").replace(/\/+$/, "") || "/";
-
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   // Every request works on the caller's own relationship; ids sent by the browser are ignored.
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
-  }
+  const getActiveRelationship = async () => (await relationshipRead)?.data;
 
   // ✅ GET /cravings
-  if (path === "/" && req.method === "GET") {
-    const relationship = await getActiveRelationship();
+  if (listRead) {
+    const { data: relationship, error } = await listRead;
+    if (error) {
+      console.error("cravings list failed", error);
+      return json({ error: "Couldn't load your cravings. Try again." }, 500);
+    }
     if (!relationship) return json([]);
 
-    // 1) Delete cravings marked done more than 24 hours ago
-    await admin
-      .from("cravings")
-      .delete()
-      .eq("fulfilled", true)
-      .lt("fulfilled_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-
-    // 2) Fetch remaining cravings
-    const { data } = await admin
-      .from("cravings")
-      .select("*")
-      .eq("relationship_id", relationship.id)
-      .order("created_at", { ascending: false });
-
-    return json(data || []);
+    // Cravings marked done more than 24 hours ago are over: leave them out of this answer,
+    // and delete them without making the caller wait
+    const cutoff = doneCutoff();
+    await background(deleteDoneBefore(cutoff));
+    return json(relationship.cravings.filter((c) => !doneBefore(c, cutoff)));
   }
 
   // POST /cravings

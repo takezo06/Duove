@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
 
 // The contraception tracker. Schedules and insights are computed on the client (frontend/src/lib/contraception.ts);
 // this function stores the method and what's logged for it, and decides who may see or change them:
@@ -36,7 +37,7 @@ const PARTNER_KINDS = ["taken", "missed", "changed", "removed", "ring_in", "ring
 const MIN_PERIODS_TO_SHOW = 2; // the cycle page's rule (sharesCycle in the cycles function)
 
 const isDay = (v: unknown): v is string =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 const isClock = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 // The latest "today" anywhere on Earth (UTC+14), and the earliest (UTC-12)
@@ -77,8 +78,24 @@ function cleanDetails(raw: unknown): Record<string, unknown> | null {
 async function handle(req: Request) {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/contraception/, "").replace(/\/+$/, "");
+  const fromParam = url.searchParams.get("from");
+  const badFrom = !!fromParam && !isDay(fromParam);
+  const from = fromParam ?? addDays(earliestToday(), -180);
+
+  // The reads that only need the caller's own id start alongside the login check
+  const session = openSession(req);
+  const relationshipRead = session.prefetch(readRelationship);
+  const mineRead = path === "/overview" && req.method === "GET" && !badFrom
+    ? session.prefetch((id) =>
+      Promise.all([
+        admin.from("contraception_methods").select(METHOD_COLUMNS).eq("user_id", id).order("started_on", { ascending: false }).limit(20),
+        admin.from("contraception_events").select(EVENT_COLUMNS).eq("user_id", id).gte("on_date", from).order("on_date", { ascending: true }).limit(800),
+      ])
+    )
+    : null;
+  const userId = await session.verified;
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   // Database errors name tables and columns: log them here, never send them to the browser
@@ -88,18 +105,7 @@ async function handle(req: Request) {
   };
   if (!userId) return json({ error: "Unauthorized" }, 401);
 
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/contraception/, "").replace(/\/+$/, "");
-
-  async function getActiveRelationship() {
-    const { data } = await admin
-      .from("relationships")
-      .select("*")
-      .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-      .eq("status", "active")
-      .maybeSingle();
-    return data;
-  }
+  const getActiveRelationship = async () => (await relationshipRead).data;
   // Whether someone tracks a cycle: a yes to "Do you have periods?", or no answer and 2+ logged periods
   async function tracks(id: string) {
     const [{ data: profile, error }, { count, error: countError }] = await Promise.all([
@@ -123,26 +129,25 @@ async function handle(req: Request) {
     const relationship = await getActiveRelationship();
     if (!relationship) return json({ error: "No active relationship" }, 404);
     const partnerId = relationship.user_id === userId ? relationship.partner_id : relationship.user_id;
-    const fromParam = url.searchParams.get("from");
-    if (fromParam && !isDay(fromParam)) return json({ error: "Dates must look like 2026-10-17" }, 400);
-    const from = fromParam ?? addDays(earliestToday(), -180);
+    if (!mineRead) return json({ error: "Dates must look like 2026-10-17" }, 400); // only a bad date skips the read
 
-    const [{ data: methods, error }, { data: events, error: eventsError }, theirs] = await Promise.all([
-      admin.from("contraception_methods").select(METHOD_COLUMNS).eq("user_id", userId).order("started_on", { ascending: false }).limit(20),
-      admin.from("contraception_events").select(EVENT_COLUMNS).eq("user_id", userId).gte("on_date", from).order("on_date", { ascending: true }).limit(800),
-      current(partnerId),
-    ]);
+    const [[{ data: methods, error }, { data: events, error: eventsError }], theirs] = await Promise.all([mineRead, current(partnerId)]);
     if (error || eventsError) return failed(error ?? eventsError);
 
     // The partner's method only while it's shared and they still track a cycle; only its own steps, never uses or emergency contraception
     let partner: Record<string, unknown> = { shared: false };
-    if (theirs?.shared && (await tracks(partnerId))) {
-      const { data: partnerEvents, error: partnerError } = await admin
-        .from("contraception_events").select(EVENT_COLUMNS)
-        .eq("user_id", partnerId).eq("method_id", theirs.id).in("kind", PARTNER_KINDS).gte("on_date", from)
-        .order("on_date", { ascending: true }).limit(400);
-      if (partnerError) return failed(partnerError);
-      partner = { shared: true, method: theirs, events: partnerEvents ?? [] };
+    if (theirs?.shared) {
+      const [stillTracks, { data: partnerEvents, error: partnerError }] = await Promise.all([
+        tracks(partnerId),
+        admin
+          .from("contraception_events").select(EVENT_COLUMNS)
+          .eq("user_id", partnerId).eq("method_id", theirs.id).in("kind", PARTNER_KINDS).gte("on_date", from)
+          .order("on_date", { ascending: true }).limit(400),
+      ]);
+      if (stillTracks) {
+        if (partnerError) return failed(partnerError);
+        partner = { shared: true, method: theirs, events: partnerEvents ?? [] };
+      }
     }
     const mine = methods ?? [];
     return json({
@@ -228,8 +233,8 @@ async function handle(req: Request) {
     if (body.at_time != null && !isClock(body.at_time)) return json({ error: "Invalid request body" }, 400);
     const relationship = await getActiveRelationship();
     if (!relationship) return json({ error: "No active relationship" }, 404);
-    if (!(await tracks(userId))) return notYours();
-    const method = await current(userId);
+    const [allowed, method] = await Promise.all([tracks(userId), current(userId)]);
+    if (!allowed) return notYours();
 
     let detail: Record<string, unknown> | null = null;
     if (body.kind === "emergency") {

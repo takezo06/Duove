@@ -1,6 +1,5 @@
 // The data several pages share: your profile, the relationship and partner, the stats,
 // the cravings list and the cycle overview. Each paints from the cache, then refreshes.
-import { useCallback } from 'react';
 import axios from 'axios';
 import { supabase } from '../lib/supabase';
 import { apiError } from '../lib/apiError';
@@ -46,7 +45,7 @@ export interface Craving {
 
 const api = import.meta.env.VITE_BACKEND_URL;
 const session = async () => (await supabase.auth.getSession()).data.session;
-const get = async <T>(path: string, params?: object) =>
+export const get = async <T>(path: string, params?: object) =>
   (await axios.get<T>(`${api}${path}`, { headers: { Authorization: `Bearer ${(await session())?.access_token}` }, params })).data;
 // 404 means not paired yet: cached as null, not an error
 const unpairedAsNull = (err: unknown) => {
@@ -54,7 +53,7 @@ const unpairedAsNull = (err: unknown) => {
   throw err;
 };
 
-const fetchProfile = async (): Promise<MyProfile | null> => {
+export const fetchProfile = async (): Promise<MyProfile | null> => {
   const { data, error } = await supabase.from('profiles').select('display_name, avatar_url').eq('id', (await session())?.user.id ?? '').maybeSingle();
   if (error) throw error;
   return data;
@@ -67,14 +66,14 @@ const fetchRelationship = () => get<Relationship>('/relationships/me')
   })
   .catch(unpairedAsNull);
 // Every page reads stats.relationship unguarded: a body without it is an error, never cached
-const fetchStats = () => get<Stats>('/relationships/stats', { _t: Date.now() })
+export const fetchStats = () => get<Stats>('/relationships/stats')
   .then((s) => {
     if (!s?.relationship) throw new Error('Unexpected stats response');
     return s;
   })
   .catch(unpairedAsNull);
 // The cycle page reads me and partner unguarded: a body without them (an empty "" mid-deploy) is an error, never cached
-const fetchOverview = () =>
+export const fetchOverview = () =>
   get<Overview>('/cycles/overview').then((o) => {
     if (!o?.me || !o?.partner) throw new Error('Unexpected cycle overview response');
     return o;
@@ -84,31 +83,34 @@ const fetchOverview = () =>
     throw err;
   });
 
+// The function answers for the caller's own relationship, whatever the browser sends
+export const fetchCravings = () => get<Craving[]>('/cravings');
+
 const useKey = (name: string | null) => {
   const id = useAuth().user?.id;
   return id && name ? `${id}:${name}` : null;
 };
 
-export const useMyProfile = () => useCached(useKey('profile'), fetchProfile);
+// The dashboard passes its own `fetch`, which takes the piece from its one request (useHome); it must be stable
+export const useMyProfile = (fetch = fetchProfile) => useCached(useKey('profile'), fetch);
 export const useRelationship = () => {
   const r = useCached(useKey('relationship'), fetchRelationship);
   // A cached copy without the relationship (an empty body "" saved before the check above) counts as not loaded yet; null is unpaired
   return r.data !== null && !r.data?.relationship ? { ...r, data: undefined } : r;
 };
-export const useStats = () => {
-  const s = useCached(useKey('stats'), fetchStats);
+export const useStats = (fetch = fetchStats) => {
+  const s = useCached(useKey('stats'), fetch);
   // A cached copy without the relationship (an older build's, or an empty body "") counts as not loaded yet; null is unpaired
   return s.data !== null && !s.data?.relationship ? { ...s, data: undefined } : s;
 };
-export const useOverview = () => {
-  const o = useCached(useKey('overview'), fetchOverview);
+export const useOverview = (fetch = fetchOverview) => {
+  const o = useCached(useKey('overview'), fetch);
   // A cached copy without both people (an empty body "" saved before the check above) counts as not loaded yet; null is unpaired
   return o.data !== null && (!o.data?.me || !o.data?.partner) ? { ...o, data: undefined } : o;
 };
 
 // Waits for the relationship id; `reload` refetches after a change
-export function useCravings(relationshipId: string | null | undefined) {
-  const fetch = useCallback(() => get<Craving[]>('/cravings', { relationshipId }), [relationshipId]);
+export function useCravings(relationshipId: string | null | undefined, fetch = fetchCravings) {
   return useCached(useKey(relationshipId ? `cravings:${relationshipId}` : null), fetch);
 }
 

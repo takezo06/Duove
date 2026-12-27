@@ -75,7 +75,7 @@ async function fetchPendingInviteCode(): Promise<string | null> {
     const token = (await supabase.auth.getSession()).data.session?.access_token;
     if (!token) return null;
     const res = await axios.get(
-      `${import.meta.env.VITE_BACKEND_URL}/relationships/pending?_t=${Date.now()}`,
+      `${import.meta.env.VITE_BACKEND_URL}/relationships/pending`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
     return res.data?.invite_code ?? null;

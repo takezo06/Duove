@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
+import { readRelationship } from "../_shared/relationship.ts";
 import { answerWindow, answersFor, clock, pickQuestion } from "./day.mts";
 import { notify } from "../_shared/push.ts";
 import { partnerOf, type QaAnswer, type QaAssignment, type QaQuestion, type ActiveRelationship } from "../_shared/types.ts";
@@ -15,12 +16,18 @@ const json = (body: unknown, status = 200) =>
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
-  if (!userId) return json({ error: "Unauthorized" }, 401);
-
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/qa/, "").replace(/\/+$/, "") || "/";
+
+  const session = openSession(req);
+  const relationshipRead = session.prefetch(readRelationship);
+  const categoriesRead = path === "/categories" && req.method === "GET"
+    // The same list for everyone
+    ? session.prefetch(() => admin.from("qa_categories").select("*").order("name", { ascending: true }))
+    : null;
+  const userId = await session.verified;
+  if (!userId) return json({ error: "Unauthorized" }, 401);
+
   // "Today" is the caller's local day, so the question turns over at their midnight.
   const { today, secondsUntilNext } = clock(url.searchParams.get("tz"));
 
@@ -29,16 +36,7 @@ serve(async (req) => {
     return data;
   };
 
-  async function getActiveRelationship() {
-    return must(
-      await admin
-        .from("relationships")
-        .select("*")
-        .or(`user_id.eq.${userId},partner_id.eq.${userId}`)
-        .eq("status", "active")
-        .maybeSingle(),
-    );
-  }
+  const getActiveRelationship = async () => must(await relationshipRead);
 
   const getPartnerId = (rel: ActiveRelationship) => partnerOf(rel, userId);
 
@@ -87,18 +85,22 @@ serve(async (req) => {
     return await findToday(rel);
   }
 
-  async function answersOf(rel: ActiveRelationship, assignment: QaAssignment): Promise<QaAnswer[]> {
-    const { from, to } = answerWindow(assignment.assigned_date);
+  // Every answer the couple gave around a day, whatever the question: lets a page read them alongside
+  // the day's assignment instead of after it
+  async function answersAround(rel: ActiveRelationship, day: string): Promise<QaAnswer[]> {
+    const { from, to } = answerWindow(day);
     return must(
       await admin
         .from("qa_answers")
         .select("*")
         .eq("relationship_id", rel.id)
-        .eq("question_id", assignment.question_id)
         .gte("submitted_at", from)
         .lt("submitted_at", to),
     ) ?? [];
   }
+
+  const answersOf = async (rel: ActiveRelationship, assignment: QaAssignment) =>
+    answersFor(assignment, await answersAround(rel, assignment.assigned_date));
 
   async function reassign(rel: ActiveRelationship, assignment: QaAssignment) {
     const next = await pickFor(rel, assignment.question_id);
@@ -117,13 +119,13 @@ serve(async (req) => {
     if (path === "/current" && req.method === "GET") {
       const rel = await getActiveRelationship();
       if (!rel) return json({ error: "No active relationship" }, 404);
-      const assignment = await getOrCreateToday(rel);
-      if (!assignment) return json({ error: "No questions available" }, 404);
-
-      const [answers, partnerRes] = await Promise.all([
-        answersOf(rel, assignment),
+      const [assignment, around, partnerRes] = await Promise.all([
+        getOrCreateToday(rel),
+        answersAround(rel, today),
         admin.from("profiles").select("display_name").eq("id", getPartnerId(rel)).maybeSingle(),
       ]);
+      if (!assignment) return json({ error: "No questions available" }, 404);
+      const answers = answersFor(assignment, around);
       const partner = must(partnerRes);
       const yourAnswer = answers.find((a: QaAnswer) => a.user_id === userId) ?? null;
       const partnerAnswer = answers.find((a: QaAnswer) => a.user_id !== userId) ?? null;
@@ -147,8 +149,8 @@ serve(async (req) => {
     }
 
     // GET /qa/categories
-    if (path === "/categories" && req.method === "GET") {
-      return json(must(await admin.from("qa_categories").select("*").order("name", { ascending: true })) ?? []);
+    if (categoriesRead) {
+      return json(must(await categoriesRead) ?? []);
     }
 
     // POST /qa/submit

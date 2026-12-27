@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createSupabaseClients } from "../_shared/supabase.ts";
-import { getUserId } from "../_shared/auth.ts";
+import { admin } from "../_shared/supabase.ts";
+import { openSession } from "../_shared/auth.ts";
 
 // The event kinds a person can switch off. A copy of the list in duove-backend/supabase/functions/_shared/push.ts;
 // the two must match. Keep them in step when a kind is added.
@@ -34,16 +34,22 @@ interface SubscriptionBody {
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
-  const { admin } = createSupabaseClients(req);
-  const userId = await getUserId(req);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/push/, "").replace(/\/+$/, "") || "/";
+
+  async function storedPrefs(id: string): Promise<{ data: unknown; error: unknown }> {
+    const { data, error } = await admin.from("profiles").select("push_prefs").eq("id", id).maybeSingle();
+    return { data: data?.push_prefs ?? {}, error };
+  }
+
+  const session = openSession(req);
+  const prefsRead = path === "/prefs" && req.method === "GET" ? session.prefetch(storedPrefs) : null;
+  const userId = await session.verified;
   if (!userId) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-
-  const url = new URL(req.url);
-  const path = url.pathname.replace(/^\/push/, "").replace(/\/+$/, "") || "/";
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -59,11 +65,6 @@ serve(async (req) => {
     const out = {} as Record<PushKind, boolean>;
     for (const kind of PUSH_KINDS) out[kind] = s[kind] !== false;
     return out;
-  }
-
-  async function storedPrefs(): Promise<{ data: unknown; error: unknown }> {
-    const { data, error } = await admin.from("profiles").select("push_prefs").eq("id", userId).maybeSingle();
-    return { data: data?.push_prefs ?? {}, error };
   }
 
   // POST /push/subscribe: this device gets pushes for the caller. If another account on this browser used the
@@ -101,8 +102,8 @@ serve(async (req) => {
   }
 
   // GET /push/prefs
-  if (path === "/prefs" && req.method === "GET") {
-    const { data, error } = await storedPrefs();
+  if (prefsRead) {
+    const { data, error } = await prefsRead;
     if (error) return failed(error);
     return json(fullPrefs(data));
   }
@@ -118,7 +119,7 @@ serve(async (req) => {
       if (typeof value !== "boolean") return json({ error: "Notification settings must be on or off" }, 400);
       changes[kind] = value;
     }
-    const { data: stored, error: readError } = await storedPrefs();
+    const { data: stored, error: readError } = await storedPrefs(userId);
     if (readError) return failed(readError);
     const merged = { ...(stored as Record<string, unknown>), ...changes };
     const { error } = await admin.from("profiles").update({ push_prefs: merged }).eq("id", userId);
