@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   BRAND_IDS, EC_KINDS, EVENT_KINDS, METHOD_IDS, METHODS, PACK_IDS, PILL_KINDS, SHOT_KINDS,
-  addMonths, contraceptionModel, type ContraEvent, type Method,
+  addMonths, contraceptionCalendar, contraceptionModel, cycleStart, packInfo, type ContraEvent, type Method,
 } from '../src/lib/contraception.ts';
 import { addDays } from '../src/lib/cycle.ts';
 
@@ -30,10 +30,6 @@ assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
   assert.equal(model.badge?.text, 'Due now');
   assert.equal(model.action?.kind, 'taken');
   assert.equal(model.stats?.value, '12 of 12 taken');
-  assert.equal(model.pack?.cells.length, 28);
-  assert.equal(model.pack?.cells.filter((c) => c.state === 'done').length, 12);
-  assert.equal(model.pack?.cells.filter((c) => c.state === 'break').length, 7);
-  assert.equal(model.pack?.cells.find((c) => c.today)?.n, 13);
 
   // Taken today: no action, emerald
   const taken = contraceptionModel(pill, [...days, T].map((d) => ev('taken', d, { at_time: '08:04' })), T, noon);
@@ -66,8 +62,6 @@ assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
 // Extended pack: 91 days, only 4 rows of it at a time
 {
   const ext = contraceptionModel(m('pill_combined', '2026-09-01', { pack: '84_7' }), [], T, noon);
-  assert.equal(ext.pack?.cells.length, 28);
-  assert.equal(ext.pack?.cells.some((c) => c.today), true);
   assert.equal(dateOf(ext, 'Placebo days start'), '2026-11-24');
   assert.equal(dateOf(ext, 'Next pack starts'), '2026-12-01');
 }
@@ -82,7 +76,6 @@ assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
   assert.equal(contraceptionModel(deso, [], T, 20 * 60 + 1).badge?.text, 'Late');
   const model = contraceptionModel(nor, [ev('missed', '2026-10-31')], T, noon);
   assert.equal(model.backupUntil, '2026-11-02'); // 2 days
-  assert.equal(model.pack?.cells.some((c) => c.state === 'break'), false);
   assert.equal(dateOf(model, 'Next pack starts'), '2026-11-17');
 }
 
@@ -149,6 +142,70 @@ assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
   assert.equal(model.action?.kind, 'used');
 }
 
+// Calendar: a pill pack by date, over several packs, with logs always winning over the plan
+{
+  const pill = m('pill_combined', '2026-10-20', { pack: '21_7' });
+  const evs = [ev('taken', '2026-10-20'), ev('missed', '2026-10-21'), ev('emergency', '2026-10-21', { method_id: null }), ev('taken', '2026-10-01')];
+  const cal = contraceptionCalendar(pill, evs, T, { mine: true, first: '2026-10-01' })!;
+  assert.equal(cal.day('2026-10-20').state, 'done');
+  assert.equal(cal.day('2026-10-21').state, 'missed');
+  assert.equal(cal.day('2026-10-21').emergency.length, 1);
+  assert.equal(cal.day('2026-10-22').state, 'unlogged');
+  assert.deepEqual(cal.day('2026-10-22').can, ['taken', 'missed']);
+  assert.equal(cal.day(T).state, 'due');
+  assert.equal(cal.day('2026-11-02').state, null);
+  assert.deepEqual(cal.day('2026-11-02').can, []); // the future can't be logged
+  assert.equal(cal.day('2026-11-09').state, null);
+  assert.equal(cal.day('2026-11-10').state, 'break');
+  assert.equal(cal.day('2026-11-17').state, 'due'); // the next pack
+  assert.equal(cal.day('2026-12-15').text, 'New pack · pill 1 of 28');
+  // Before an edited start date: the log shows, with no plan and nothing to log
+  assert.equal(cal.from, '2026-10-01');
+  assert.equal(cal.day('2026-10-01').state, 'done');
+  assert.equal(cal.day('2026-10-02').state, null);
+  assert.deepEqual(cal.day('2026-10-01').can, []);
+  assert.equal(cal.to, '2027-02-01');
+
+  // A partner: from the current pack, read-only, no emergency contraception
+  const later = '2026-11-20';
+  const theirs = contraceptionCalendar(pill, evs, later, { mine: false })!;
+  assert.equal(theirs.from, '2026-11-17');
+  assert.deepEqual(theirs.day('2026-11-18').can, []);
+  assert.equal(theirs.day('2026-10-21').emergency.length, 0);
+}
+// Calendar: patch days, a change done a day late, and the ring
+{
+  const evs = [ev('changed', '2026-10-06'), ev('changed', '2026-10-14')];
+  const cal = contraceptionCalendar(m('patch', '2026-10-06'), evs, T, { mine: true })!;
+  assert.equal(cal.day('2026-10-13').state, 'worn'); // due here, done the day after
+  assert.equal(cal.day('2026-10-14').state, 'done');
+  assert.equal(cal.day('2026-10-20').state, 'unlogged');
+  assert.equal(cal.day('2026-10-28').state, 'break');
+  assert.equal(cal.day('2026-11-03').state, 'due');
+  assert.deepEqual(cal.day('2026-10-28').can, ['removed']);
+  const ring = contraceptionCalendar(m('ring_monthly', '2026-10-20'), [], T, { mine: true })!;
+  assert.equal(ring.day('2026-11-10').text, 'Ring out · week 4 of 4');
+}
+// Calendar: the shot's window, uses only for their owner, and none for methods with nothing to log
+{
+  const shot = m('shot', '2026-05-11', { shot: 'im' });
+  const evs = [ev('shot', '2026-08-10')];
+  const cal = contraceptionCalendar(shot, evs, T, { mine: true })!;
+  assert.equal(cal.day('2026-05-11').state, 'done');
+  assert.equal(cal.day('2026-08-10').state, 'done');
+  assert.equal(cal.day('2026-10-25').state, null);
+  assert.equal(cal.day('2026-10-26').state, 'window');
+  assert.equal(cal.day('2026-11-09').state, 'due');
+  assert.equal(cal.day('2026-11-23').state, 'window');
+  assert.equal(cal.day('2026-11-24').state, null);
+  assert.equal(cycleStart(shot, evs, T), '2026-08-10');
+  const condoms = m('condom_external', '2026-10-01');
+  assert.equal(contraceptionCalendar(condoms, [ev('used', '2026-10-05')], T, { mine: true })?.day('2026-10-05').state, 'done');
+  assert.equal(contraceptionCalendar(condoms, [], T, { mine: false }), null);
+  for (const id of ['implant', 'iud_hormonal', 'iud_copper', 'lam', 'fertility_awareness', 'tubal', 'vasectomy'] as const)
+    assert.equal(contraceptionCalendar(m(id, '2026-01-01'), [], T, { mine: true }), null, id);
+}
+
 // The contraception function checks against its own copy of the ids; keep the lists the same
 const fn = readFileSync(new URL('../../duove-backend/supabase/functions/contraception/index.ts', import.meta.url), 'utf8');
 const listed = (name: string) => [...(fn.match(new RegExp(`${name} = \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((x) => x[1]);
@@ -159,5 +216,9 @@ assert.deepEqual(listed('PACK_IDS'), [...PACK_IDS], 'contraception PACK_IDS diff
 assert.deepEqual(listed('BRAND_IDS'), [...BRAND_IDS], 'contraception BRAND_IDS differs');
 assert.deepEqual(listed('SHOT_KINDS'), [...SHOT_KINDS], 'contraception SHOT_KINDS differs');
 assert.deepEqual(listed('EC_KINDS'), [...EC_KINDS], 'contraception EC_KINDS differs');
+
+// How long each pack runs decides which logs a partner is sent
+const packDays = Object.fromEntries([...(fn.match(/PACK_DAYS[^=]*= \{([^}]*)\}/)?.[1] ?? '').matchAll(/"([^"]+)": (\d+)/g)].map((x) => [x[1], +x[2]]));
+assert.deepEqual(packDays, Object.fromEntries(PACK_IDS.map((id) => [id, packInfo(id).active + packInfo(id).brk])), 'contraception PACK_DAYS differs');
 
 console.log('contraception: all checks passed');

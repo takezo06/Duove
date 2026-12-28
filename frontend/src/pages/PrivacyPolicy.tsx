@@ -9,7 +9,7 @@ export function PrivacyPolicy() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="2026-12-19"
+      updated="2026-12-28"
       summary={
         <Bullets>
           <li>What you put in Duove is shared with your partner, and with nobody else on Duove.</li>
@@ -105,8 +105,9 @@ export function PrivacyPolicy() {
         </p>
         <p>
           Contraception is tracked only by someone who tracks a cycle, and it is private by default. Your partner sees
-          your method, today's status and the dates to keep in mind only while "Share with your partner" is on, and
-          never your history, the uses you log or emergency contraception. Turning sharing off hides it from them at
+          your method, what you logged in the pack or cycle you're on (or your last shot) and the dates to keep in mind
+          only while "Share with your partner" is on, and never earlier days, the uses you log or emergency
+          contraception. Turning sharing off hides it from them at
           once. Stop tracking from the contraception page; your history stays saved until you delete a log, leave your
           relationship, delete your account, or ask us to erase it.
         </p>
@@ -165,7 +166,7 @@ export function PrivacyPolicy() {
           <li>Your daily answers. Yours stays face down until they've sent theirs.</li>
           <li>Your anniversary date.</li>
           <li>Your cycle and day logs, while you track them.</li>
-          <li>Your contraception method and what's due, only while you share it.</li>
+          <li>Your contraception method, the pack or cycle you're on and what's due, only while you share it.</li>
         </Bullets>
         <p>
           They never see your email address, and nobody else on Duove sees any of it. If either of you leaves the

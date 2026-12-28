@@ -40,7 +40,7 @@
 - Log periods, symptoms and moods. Predictions show the next period as a window of likely days, based on how much your recent cycles vary.
 - An optional usual cycle and period length, and positive ovulation tests, sharpen predictions while there's little history.
 - Whoever has periods can share their cycle with their partner, or keep it private. Someone without periods can say so and never see cycle features.
-- A contraception page for the method in use: pills by type and pack (drawn like a real blister pack), patch, ring, shot, implant, IUDs, barrier methods and fertility awareness, with today's job and the next date. It's general information, not medical advice.
+- A contraception page for the method in use: pills by type and pack, patch, ring, shot, implant, IUDs, barrier methods and fertility awareness, with today's job and the next date. Methods you log by day get a month calendar: tap a day to see or fix it, go back to your first log, or look 3 months ahead. It's general information, not medical advice.
 
 ### Push notifications
 - Get a notification when your partner writes a letter, adds or fulfils a craving, answers today's question, reveals both answers, or accepts your invite.
@@ -207,6 +207,7 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ## Changelog
 
 ### December 2026
+- **Contraception calendar:** a real month calendar with a card for the picked day replaces the pack drawing, and older months load as you open them. A partner you share with is now sent only the pack or cycle in use, never older logs.
 - **One-request dashboard:** the `home` function answers with everything the dashboard shows, built by the same shared code as each page's own route. If it fails, the dashboard asks those routes instead.
 - **Faster backend:** each request starts its reads alongside the login check and runs independent queries together, browsers remember the CORS permission for two hours, and letters, cravings and answers have indexes that match how they're read.
 - **Celebrations:** the year track and the monthsary bar fill up to today, hearts pop at the end, and confetti marks a monthsary and the anniversary (once a day each).

@@ -186,7 +186,7 @@ export const notifications = empty ? [] : [
   ),
 ];
 
-// Contraception per person. default: Mika is 13 days into a combination pill pack (21+7), shared, with one missed
+// Contraception per person. default: Mika is 13 days into the tenth combination pill pack (21+7), shared, with one missed
 // pill and one day not logged; today's pill isn't in yet. returning: Jed tracks, with a hormonal IUD. Add
 // &contra=<method id> (or none) to give Jed another method in returning, e.g. contra=pill_combined, patch, shot.
 type ContraMethod = { id: string; method: string; details: Record<string, unknown>; started_on: string; ended_on: string | null; shared: boolean };
@@ -195,10 +195,10 @@ const contraParam = new URLSearchParams(location.search).get('contra');
 const pillFor = (owner: string): { methods: ContraMethod[]; events: ContraEvent[] } => {
   const id = `${owner}-pill`;
   return {
-    methods: [{ id, method: 'pill_combined', details: { pill: 'combined_mono', pack: '21_7', usual_time: '08:00' }, started_on: local(-40), ended_on: null, shared: true }],
-    events: Array.from({ length: 12 }, (_, i) => -12 + i)
-      .filter((o) => o !== -3)
-      .map((o) => ({ id: `${owner}-e${o}`, method_id: id, kind: o === -5 ? 'missed' : 'taken', on_date: local(o), at_time: o === -5 ? null : `08:0${(o + 12) % 10}`, detail: null })),
+    methods: [{ id, method: 'pill_combined', details: { pill: 'combined_mono', pack: '21_7', usual_time: '08:00' }, started_on: local(-264), ended_on: null, shared: true }],
+    events: Array.from({ length: 264 }, (_, i) => -264 + i)
+      .filter((o) => o !== -3 && (o + 264) % 28 < 21)
+      .map((o) => ({ id: `${owner}-e${o}`, method_id: id, kind: o === -5 ? 'missed' : 'taken', on_date: local(o), at_time: o === -5 ? null : `08:0${(o + 264) % 10}`, detail: null })),
   };
 };
 function jedMethod(): { methods: ContraMethod[]; events: ContraEvent[] } {
