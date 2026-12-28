@@ -5,11 +5,23 @@ import { mustAsk, tracks, useCycle, type Who } from '../hooks/useCycle';
 import { useHormonal } from '../hooks/useHormonal';
 import { cycleModel, today } from '../lib/cycle';
 import { Avatar, primaryButton, secondaryButton, surface } from '../components/Card';
-import { CycleHeader, HeaderShell, HeaderSkeleton, TrackingOff, TrackingQuestion } from '../components/cycle/CycleHeader';
+import { CycleHeader, CycleHeaderLoading, HeaderShell, HeaderSkeleton, TrackingOff, TrackingQuestion } from '../components/cycle/CycleHeader';
 import { CycleCalendar } from '../components/cycle/CycleCalendar';
 import { DayPanel } from '../components/cycle/DayPanel';
 import { CycleStats, MostLogged, PastCycles, TipCard } from '../components/cycle/CycleInsights';
 import { LogModal } from '../components/cycle/LogModal';
+
+const StatsSkeleton = () => (
+  <div className="grid md:grid-cols-3 gap-4 md:gap-6" aria-busy="true">
+    {Array.from({ length: 3 }, (_, i) => <div key={i} className={`${surface} h-40 animate-pulse`} />)}
+  </div>
+);
+const CalendarSkeleton = () => (
+  <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6" aria-busy="true">
+    <div className={`${surface} h-96 animate-pulse`} />
+    <div className={`${surface} h-64 animate-pulse`} />
+  </div>
+);
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -32,6 +44,8 @@ export function CycleTracker() {
   const periods = who && overview ? overview[who].periods : undefined;
   // Birth control changes the predictions (a pack's break week, or none on methods with irregular bleeding)
   const hormonal = useHormonal(!!overview, todayIso);
+  // Until it's here nothing predicted is drawn, or someone on the pill would first see a fertile phase
+  const waiting = !!who && hormonal === undefined;
   const method = who && hormonal ? hormonal[who] : null;
   const person = who && overview ? overview[who] : undefined;
   const model = useMemo(
@@ -95,6 +109,8 @@ export function CycleTracker() {
         </HeaderShell>
       ) : !who ? (
         <TrackingOff partnerName={partnerName} partnerSaidNo={overview.partner.hasPeriods === false} onTurnOn={() => c.answerTracks(true)} />
+      ) : waiting ? (
+        <CycleHeaderLoading who={who} options={c.options} setWho={setPick} partnerName={partnerName} />
       ) : (
         <CycleHeader
           who={who}
@@ -114,24 +130,17 @@ export function CycleTracker() {
       )}
 
       {overview === undefined && !c.error && (
-        <div className="space-y-6" aria-busy="true">
-          <div className="grid md:grid-cols-3 gap-4 md:gap-6">
-            {Array.from({ length: 3 }, (_, i) => <div key={i} className={`${surface} h-40 animate-pulse`} />)}
-          </div>
-          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6">
-            <div className={`${surface} h-96 animate-pulse`} />
-            <div className={`${surface} h-64 animate-pulse`} />
-          </div>
-        </div>
+        <>
+          <StatsSkeleton />
+          <CalendarSkeleton />
+        </>
       )}
 
-      {who && s && !s.stale && (hormonal === undefined ? (
-        <div className="grid md:grid-cols-3 gap-4 md:gap-6" aria-busy="true">
-          {Array.from({ length: 3 }, (_, i) => <div key={i} className={`${surface} h-40 animate-pulse`} />)}
-        </div>
-      ) : <CycleStats s={s} todayIso={todayIso} mine={mine} />)}
+      {who && s && !s.stale && (waiting ? <StatsSkeleton /> : <CycleStats s={s} todayIso={todayIso} mine={mine} />)}
 
-      {who && (
+      {waiting && <CalendarSkeleton />}
+
+      {who && !waiting && (
         <div ref={calendar} className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] gap-6 items-start scroll-mt-4">
           <CycleCalendar month={month} setMonth={setMonth} selected={selected} onSelect={select} model={model} logs={c.logs} todayIso={todayIso} />
           <div ref={panel} className="scroll-mt-4">
@@ -155,7 +164,7 @@ export function CycleTracker() {
         </div>
       )}
 
-      {who && s && (
+      {who && s && !waiting && (
         <>
           <div className="grid md:grid-cols-2 gap-4 md:gap-6">
             <PastCycles model={model} mine={mine} name={partnerName} onPick={showInCalendar} />
