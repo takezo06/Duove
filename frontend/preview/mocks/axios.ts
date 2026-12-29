@@ -1,7 +1,8 @@
 // Stands in for axios: answers backend calls from mocks/data.ts, keyed by path.
 // Unknown paths resolve to an empty object and log a warning so gaps are easy to spot.
 import * as d from './data';
-import { showsCycle } from '../../src/lib/cycle';
+import { addDays, showsCycle, today } from '../../src/lib/cycle';
+import { cycleStart, type ContraEvent, type Method } from '../../src/lib/contraception';
 
 type Res = { data: unknown };
 const ok = (data: unknown): Res => ({ data });
@@ -90,10 +91,21 @@ async function get(url: string, config: { params?: Record<string, unknown> } = {
     const current = theirs.methods.find((m) => !m.ended_on);
     // same rules as the function: the partner's method only while shared and they track; never uses or emergency contraception
     const shared = !!current?.shared && tracksCycle(d.partner);
+    // and only the logs of the pack or cycle in use now, nothing older
+    const theirStart = current ? cycleStart(current as Method, theirs.events as ContraEvent[], today()) : '';
+    const method = mine.methods.find((m) => !m.ended_on) ?? null;
+    const from = addDays(today(), -180);
     return ok(structuredClone({
-      me: { method: mine.methods.find((m) => !m.ended_on) ?? null, past: mine.methods.filter((m) => m.ended_on), events: mine.events },
-      partner: shared ? { shared, method: current, events: theirs.events.filter((e) => e.method_id === current!.id && !['used', 'emergency'].includes(e.kind)) } : { shared: false },
+      me: {
+        method, past: mine.methods.filter((m) => m.ended_on), events: mine.events.filter((e) => e.on_date >= from), from,
+        first: mine.events.filter((e) => e.method_id === method?.id).map((e) => e.on_date).sort()[0] ?? null,
+      },
+      partner: shared ? { shared, method: current, events: theirs.events.filter((e) => e.method_id === current!.id && e.on_date >= theirStart && !['used', 'emergency'].includes(e.kind)) } : { shared: false },
     }));
+  }
+  if (path === '/contraception/events') {
+    await new Promise((r) => setTimeout(r, 400)); // let the loading days show
+    return ok(contraOf().events.filter((e) => e.on_date >= String(q.from) && e.on_date <= String(q.to)).sort((a, b) => a.on_date.localeCompare(b.on_date)));
   }
   if (path === '/notifications/unread-count') return ok({ count: d.notifications.filter((n) => !n.read).length });
   if (path === '/notifications') {

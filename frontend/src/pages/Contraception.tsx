@@ -9,10 +9,11 @@ import { useContraception } from '../hooks/useContraception';
 import { supabase } from '../lib/supabase';
 import { apiError } from '../lib/apiError';
 import { today } from '../lib/cycle';
-import { contraceptionModel, type Method } from '../lib/contraception';
+import { contraceptionCalendar, contraceptionModel, type Method } from '../lib/contraception';
 import { Avatar, Modal, inset, primaryButton, secondaryButton, surface } from '../components/Card';
 import { HeaderShell, TrackingQuestion } from '../components/cycle/CycleHeader';
 import { BackToCycle, ContraHero, HeroSkeleton, WhoChips } from '../components/contraception/Hero';
+import { ContraCalendar } from '../components/contraception/ContraCalendar';
 import { MethodForm } from '../components/contraception/MethodForm';
 import { ComingUp, EmergencyModal, GuideCard, HistoryCard, SettingsCard } from '../components/contraception/ContraCards';
 
@@ -26,7 +27,8 @@ export function Contraception() {
   usePageTitle('Contraception');
   const todayIso = today();
   const { data: overview, error: overviewError, reload, set: setOverview } = useOverview();
-  const c = useContraception();
+  const [month, setMonth] = useState(todayIso.slice(0, 7));
+  const c = useContraception(month);
   const [pick, setPick] = useState<Who | null>(null);
   const [changing, setChanging] = useState(false);
   const [emergency, setEmergency] = useState(false);
@@ -40,6 +42,9 @@ export function Contraception() {
   const method: Method | null | undefined = !c.data || !who ? undefined : mine ? c.data.me.method : (c.data.partner.method ?? null);
   const events = useMemo(() => (c.data ? (mine ? c.data.me.events : (c.data.partner.events ?? [])) : []), [c.data, mine]);
   const model = useMemo(() => (method ? contraceptionModel(method, events, todayIso, minutesNow()) : null), [method, events, todayIso]);
+
+  const first = mine ? c.data?.me.first : null;
+  const calendar = useMemo(() => (method ? contraceptionCalendar(method, events, todayIso, { mine, first }) : null), [method, events, todayIso, mine, first]);
 
   const answerTracks = async (value: boolean) => {
     await axios.patch(`${api}/profile`, { has_periods: value }, { headers: { Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}` } });
@@ -64,7 +69,7 @@ export function Contraception() {
 
   const error = overview === undefined && overviewError ? apiError(overviewError, "Couldn't load your contraception. Try again.") : c.error;
   const loading = overview === undefined || c.data === undefined;
-  const chips = who && options.length > 1 ? <WhoChips who={who} options={options} partnerName={partnerName} setWho={setPick} /> : undefined;
+  const chips = who && options.length > 1 ? <WhoChips who={who} options={options} partnerName={partnerName} setWho={(w) => { setPick(w); setMonth(todayIso.slice(0, 7)); }} /> : undefined;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 md:space-y-8">
@@ -119,10 +124,25 @@ export function Contraception() {
             mine={mine}
             partnerName={partnerName}
             todayIso={todayIso}
-            events={events}
             onLog={(kind, day) => c.log(kind, day)}
-            onRemove={c.remove}
           />
+          {calendar && (
+            <ContraCalendar
+              key={method.id}
+              calendar={calendar}
+              method={method}
+              month={month}
+              setMonth={setMonth}
+              todayIso={todayIso}
+              mine={mine}
+              partnerName={partnerName}
+              loadedFrom={mine ? (c.data?.me.from ?? '') : ''}
+              loadError={c.olderError}
+              onRetry={c.retryOlder}
+              onLog={(kind, day) => c.log(kind, day)}
+              onRemove={c.remove}
+            />
+          )}
           <ComingUp model={model} todayIso={todayIso} />
           <GuideCard model={model} method={method} mine={mine} onEmergency={() => setEmergency(true)} />
           {mine && (

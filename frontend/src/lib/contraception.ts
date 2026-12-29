@@ -251,15 +251,6 @@ function inDays(n: number) {
   return n > 0 ? `in ${plural(n, 'day')}` : `${plural(-n, 'day')} ago`;
 }
 
-// One cell of the pack card: a day in the pack (pill) or in the 4-week cycle (patch, ring)
-export type CellState = 'done' | 'missed' | 'unlogged' | 'worn' | 'break' | 'upcoming';
-export interface Cell {
-  date: string;
-  n: number; // day of the pack or cycle, from 1
-  state: CellState;
-  today: boolean;
-  step?: EventKind; // a day something is due (a pill, a change); tapping a past one logs it
-}
 export type Tone = 'rose' | 'emerald' | 'neutral';
 export interface DateItem { date: string; label: string; tone?: Tone }
 export interface Model {
@@ -269,7 +260,6 @@ export interface Model {
   sentence: string; // today, said the same way to either of you
   hint: string | null; // for the owner only
   action: { label: string; kind: EventKind } | null;
-  pack: { title: string; caption: string; cells: Cell[]; legend: CellState[] } | null;
   track: { from: string; to: string; fromLabel: string; toLabel: string; pct: number; grace?: { to: string; pct: number }; aria: string } | null;
   stats: { label: string; value: string; sub: string } | null;
   missed: string[] | null; // what to do if one is missed or late
@@ -299,20 +289,6 @@ function pillModel(m: Method, evs: ContraEvent[], todayIso: string, nowMin: numb
   const byDate = new Map(evs.filter((e) => DAILY.has(e.kind)).map((e) => [e.on_date, e]));
   const status = (date: string) => byDate.get(date)?.kind;
 
-  // The visible window: the whole pack up to 4 rows, else the 4 rows around today
-  const rows = Math.ceil(L / 7);
-  const row0 = rows <= 4 ? 0 : Math.max(0, Math.min(Math.floor(idx / 7) - 1, rows - 4));
-  const cells: Cell[] = [];
-  for (let i = row0 * 7; i < Math.min(L, (row0 + 4) * 7); i++) {
-    const date = addDays(packStart, i);
-    const active = i < pack.active;
-    const s = status(date);
-    const state: CellState = date > todayIso ? (active ? 'upcoming' : 'break')
-      : !active ? 'break'
-      : s === 'taken' ? 'done' : s === 'missed' ? 'missed' : date === todayIso ? 'upcoming' : 'unlogged';
-    cells.push({ date, n: i + 1, state, today: date === todayIso, step: active && date <= todayIso ? 'taken' : undefined });
-  }
-
   // This pack so far: active days up to today
   const soFar = Array.from({ length: Math.min(idx + 1, pack.active) }, (_, i) => addDays(packStart, i));
   const taken = soFar.filter((d) => status(d) === 'taken').length;
@@ -334,11 +310,9 @@ function pillModel(m: Method, evs: ContraEvent[], todayIso: string, nowMin: numb
   const takenAt = byDate.get(todayIso)?.at_time;
   const late = usual ? nowMin - minutesOf(usual) : 0; // minutes past the usual time
   const tomorrow = idx + 1 < pack.active || pack.brk === 0 ? `tomorrow${usual ? ` at ${clockLabel(usual)}` : ''}` : `on ${dayLabel(nextPack)}, with the next pack`;
-  const caption = rows > 4 ? `Week ${Math.floor(idx / 7) + 1} of ${rows}` : pack.brk ? (inBreak ? 'Break' : `Week ${Math.floor(idx / 7) + 1} of ${rows}`) : `Day ${idx + 1} of ${L}`;
 
   const base: Partial<Model> = {
     line: `${name} · day ${idx + 1} of ${L}${takenAt ? ` · taken ${clockLabel(takenAt)}` : usual ? ` · usually ${clockLabel(usual)}` : ''}`,
-    pack: { title: `${name} pack · started ${dayLabel(packStart)}`, caption, cells, legend: pack.brk ? ['done', 'missed', 'unlogged', 'break'] : ['done', 'missed', 'unlogged'] },
     // Today counts once it's logged; until then it isn't late yet
     stats: { label: 'This pack', value: `${taken} of ${soFar.filter((d) => d < todayIso || status(d)).length} taken`, sub: [`${missedN} missed`, unlogged ? `${unlogged} not logged` : null].filter(Boolean).join(' · ') },
     missed: pill.combined
@@ -378,10 +352,16 @@ function pillModel(m: Method, evs: ContraEvent[], todayIso: string, nowMin: numb
   };
 }
 
+// The days something changes in a patch or ring's 28-day cycle
+const stepsFor = (id: MethodId): [number, EventKind][] => (id === 'patch' ? [[0, 'changed'], [7, 'changed'], [14, 'changed'], [21, 'removed']] : [[0, 'ring_in'], [21, 'ring_out']]);
+// A cycle's first patch goes on after the patch-free week; the next two are changes
+const stepVerb = (kind: EventKind, first: boolean) =>
+  kind === 'changed' ? (first ? 'New patch on' : 'Change the patch') : kind === 'removed' ? 'Patch off' : kind === 'ring_in' ? 'Ring in' : 'Ring out';
+
 // Patch and rings: a 28-day cycle from the start date, with the days something changes
 function cycleMethodModel(m: Method, evs: ContraEvent[], todayIso: string): Partial<Model> {
   const patch = m.method === 'patch';
-  const steps: [number, EventKind][] = patch ? [[0, 'changed'], [7, 'changed'], [14, 'changed'], [21, 'removed']] : [[0, 'ring_in'], [21, 'ring_out']];
+  const steps = stepsFor(m.method);
   const thing = patch ? 'patch' : 'ring';
   const since = daysBetween(m.started_on, todayIso);
   if (since < 0)
@@ -392,21 +372,9 @@ function cycleMethodModel(m: Method, evs: ContraEvent[], todayIso: string): Part
   // A step counts as done when it was logged on its day or any day before the next step
   const stepsAt = steps.map(([d, kind], i) => ({ day: addDays(start, d), kind, until: addDays(start, (steps[i + 1]?.[0] ?? 28) - 1) }));
   const done = (s: (typeof stepsAt)[number]) => evs.some((e) => e.kind === s.kind && e.on_date >= s.day && e.on_date <= s.until);
-  const cells: Cell[] = Array.from({ length: 28 }, (_, i) => {
-    const date = addDays(start, i);
-    const s = stepsAt.find((x) => x.day === date);
-    const worn = i < 21;
-    const state: CellState = s
-      ? date > todayIso ? 'upcoming' : done(s) ? 'done' : date === todayIso ? 'upcoming' : 'unlogged'
-      : !worn ? 'break' : date > todayIso ? 'upcoming' : 'worn';
-    return { date, n: i + 1, state, today: date === todayIso, step: s && date <= todayIso ? s.kind : undefined };
-  });
-
   const current = [...stepsAt].reverse().find((s) => s.day <= todayIso)!;
   const next = stepsAt.find((s) => s.day > todayIso) ?? { day: addDays(start, 28), kind: steps[0][1], until: '' };
-  // A cycle's first patch goes on after the patch-free week; the next two are changes
-  const verb = (s: { day: string; kind: EventKind }) =>
-    s.kind === 'changed' ? ((daysBetween(start, s.day) % 28) === 0 ? 'New patch on' : 'Change the patch') : s.kind === 'removed' ? 'Patch off' : s.kind === 'ring_in' ? 'Ring in' : 'Ring out';
+  const verb = (s: { day: string; kind: EventKind }) => stepVerb(s.kind, daysBetween(start, s.day) % 28 === 0);
   const actionLabel = (k: EventKind) => (k === 'changed' ? 'Patch changed' : k === 'removed' ? 'Patch is off' : k === 'ring_in' ? 'Ring is in' : 'Ring is out');
   const stepsSoFar = stepsAt.filter((s) => s.day <= todayIso);
   const doneN = stepsSoFar.filter(done).length;
@@ -418,7 +386,6 @@ function cycleMethodModel(m: Method, evs: ContraEvent[], todayIso: string): Part
 
   const base: Partial<Model> = {
     line: `${methodInfo(m.method).label} · week ${Math.floor(idx / 7) + 1} of 4`,
-    pack: { title: `${patch ? 'Patch' : 'Ring'} cycle · started ${dayLabel(start)}`, caption: idx < 21 ? `Day ${idx + 1} of 28` : `${patch ? 'Patch' : 'Ring'}-free week`, cells, legend: ['done', 'unlogged', 'worn', 'break'] },
     stats: { label: 'This cycle', value: `${doneN} of ${stepsSoFar.length} on time`, sub: `${plural(stepsAt.length - stepsSoFar.length, 'step')} left this cycle` },
     missed: patch
       ? ['Changed late, by less than 48 hours: put a new one on now. Nothing else to do.', 'More than 48 hours late, or off that long: put a new one on and use condoms for 7 days.', 'Left on into the patch-free week? Take it off and start the next cycle on the usual day.']
@@ -432,8 +399,9 @@ function cycleMethodModel(m: Method, evs: ContraEvent[], todayIso: string): Part
   return { ...base, badge: { tone: idx >= 21 ? 'neutral' : 'emerald', text: idx >= 21 ? `${patch ? 'Patch' : 'Ring'}-free week` : 'On track' }, sentence: `${verb(next)} ${dayLabel(next.day)}, ${inDays(daysBetween(todayIso, next.day))}.`, hint: null, action: null };
 }
 
+const lastShot = (m: Method, evs: ContraEvent[]) => [m.started_on, ...evs.filter((e) => e.kind === 'shot').map((e) => e.on_date)].sort().slice(-1)[0];
 function shotModel(m: Method, evs: ContraEvent[], todayIso: string): Partial<Model> {
-  const last = [m.started_on, ...evs.filter((e) => e.kind === 'shot').map((e) => e.on_date)].sort().slice(-1)[0];
+  const last = lastShot(m, evs);
   const w = SHOT_WINDOW[m.details.shot ?? 'im'];
   const since = daysBetween(last, todayIso);
   const opens = addDays(last, w.opens), due = addDays(last, w.due), lastDay = addDays(last, w.last);
@@ -524,7 +492,7 @@ export function contraceptionModel(m: Method, events: ContraEvent[], todayIso: s
   const ecDates = events.filter((e) => e.kind === 'emergency' && daysBetween(e.on_date, todayIso) <= 21).map((e) => ({ date: addDays(e.on_date, 21), label: 'Pregnancy test if no period by then', tone: 'rose' as Tone }));
   const dates = [...(part.dates ?? []), ...ecDates].filter((d) => d.date >= todayIso).sort((a, b) => a.date.localeCompare(b.date));
   return {
-    info: methodInfo(m.method), line: '', badge: null, sentence: '', hint: null, action: null, pack: null, track: null, stats: null, missed: null, backupUntil: null,
+    info: methodInfo(m.method), line: '', badge: null, sentence: '', hint: null, action: null, track: null, stats: null, missed: null, backupUntil: null,
     ...part,
     dates,
   };
@@ -551,4 +519,102 @@ export function eventLabel(e: ContraEvent) {
     case 'used': return 'Logged a use';
     case 'emergency': return `Emergency contraception${e.detail?.ec ? ` · ${EC.find((x) => x.id === e.detail!.ec)?.label}` : ''}`;
   }
+}
+
+// The month calendar, for methods with something to log on a day. Worked out per day, for any month.
+// 'due' is something planned (a new pack, a change, a shot), 'window' the days a shot can be given.
+export type DayState = 'done' | 'missed' | 'unlogged' | 'worn' | 'break' | 'due' | 'window';
+export interface CalendarDay {
+  state: DayState | null;
+  text: string | null; // where the day falls: "Pill 13 of 28", "Change the patch"
+  logs: ContraEvent[];
+  emergency: ContraEvent[];
+  can: EventKind[]; // what the owner can log on it
+}
+export interface ContraCalendar {
+  from: string; // the first and last days it reaches (it shows their whole months)
+  to: string;
+  legend: DayState[];
+  word: (s: DayState) => string;
+  day: (day: string) => CalendarDay;
+}
+const isPill = (id: MethodId) => id === 'pill_combined' || id === 'pill_progestin';
+const isCycled = (id: MethodId) => id === 'patch' || id === 'ring_monthly' || id === 'ring_yearly';
+const packOf = (m: Method) => (m.method === 'pill_progestin' ? packInfo('28') : packInfo(m.details.pack));
+
+// The first day of the pack, patch or ring cycle, or shot in use today: a partner sees nothing before it.
+// The contraception function works out the same day before it sends a partner's logs.
+export function cycleStart(m: Method, events: ContraEvent[], todayIso: string) {
+  if (m.method === 'shot') return lastShot(m, ofMethod(m, events));
+  const every = isPill(m.method) ? packOf(m).active + packOf(m).brk : isCycled(m.method) ? 28 : 0;
+  const since = daysBetween(m.started_on, todayIso);
+  return every && since > 0 ? addDays(m.started_on, Math.floor(since / every) * every) : m.started_on;
+}
+
+// `first` is the earliest log for this method: it can be older than started_on, which moves when a pack's start is
+// edited. Days before started_on show what was logged and no plan. The function takes logs up to a year back.
+export function contraceptionCalendar(m: Method, events: ContraEvent[], todayIso: string, { mine, first }: { mine: boolean; first?: string | null }): ContraCalendar | null {
+  const info = methodInfo(m.method);
+  const pill = isPill(m.method), cycled = isCycled(m.method), shot = m.method === 'shot';
+  // A partner is never sent the uses, so there would be nothing to show them
+  if (!pill && !cycled && !shot && !(info.use && mine)) return null;
+  const evs = ofMethod(m, events).filter((e) => e.kind !== 'emergency');
+  const pack = packOf(m);
+  const placebo = pack.id !== '21_7';
+  const patch = m.method === 'patch';
+  const last = lastShot(m, evs), w = SHOT_WINDOW[m.details.shot ?? 'im'];
+
+  type Plan = Pick<CalendarDay, 'state' | 'text' | 'can'>;
+  const pillDay = (day: string, since: number): Plan => {
+    const idx = since % (pack.active + pack.brk);
+    if (idx >= pack.active) return { state: 'break', text: `${placebo ? 'Placebo' : 'Break'} day ${idx - pack.active + 1} of ${pack.brk}`, can: [] };
+    const starts = idx === 0;
+    const state = day < todayIso ? 'unlogged' : day === todayIso || starts ? 'due' : null;
+    return { state, text: `${starts ? 'New pack · pill' : 'Pill'} ${idx + 1} of ${pack.active + pack.brk}`, can: ['taken', 'missed'] };
+  };
+  const cycleDay = (day: string, since: number): Plan => {
+    const idx = since % 28;
+    const steps = stepsFor(m.method);
+    const i = steps.filter(([d]) => d <= idx).length - 1;
+    const [at, kind] = steps[i];
+    const until = addDays(day, (steps[i + 1]?.[0] ?? 28) - 1 - idx);
+    const week = `Week ${Math.floor(idx / 7) + 1} of 4`;
+    if (idx === at) {
+      // Done a day or more late: the log sits on its own day, and this one was still covered by the last step
+      const later = evs.some((e) => e.kind === kind && e.on_date > day && e.on_date <= until);
+      return { state: day >= todayIso ? 'due' : later ? 'worn' : 'unlogged', text: `${stepVerb(kind, at === 0)} · ${week.toLowerCase()}`, can: [kind] };
+    }
+    return { state: idx >= 21 ? 'break' : day <= todayIso ? 'worn' : null, text: week, can: [kind] };
+  };
+  const shotDay = (day: string): Plan => {
+    if (day === m.started_on) return { state: day > todayIso ? 'due' : 'done', text: 'Shot', can: [] };
+    const n = daysBetween(last, day);
+    if (n < w.opens || n > w.last) return { state: null, text: null, can: ['shot'] };
+    return { state: n === w.due ? 'due' : 'window', text: n === w.due ? 'Next shot due' : n === w.last ? 'Last day without backup' : 'The next shot can be given', can: ['shot'] };
+  };
+
+  const words: Record<DayState, string> = {
+    done: pill ? 'Taken' : info.use ? 'Logged' : 'Done', missed: 'Missed', unlogged: 'Not logged', worn: patch ? 'Patch on' : 'Ring in',
+    break: pill ? (placebo ? 'Placebo' : 'Break') : `${patch ? 'Patch' : 'Ring'}-free`, due: 'Due', window: 'Shot window',
+  };
+  return {
+    from: mine ? [first ?? m.started_on, m.started_on, todayIso].sort()[0] : cycleStart(m, events, todayIso),
+    to: addMonths(todayIso, 3),
+    legend: pill ? ['done', 'missed', 'unlogged', ...(pack.brk ? ['break' as const] : []), 'due'] : cycled ? ['done', 'unlogged', 'worn', 'break', 'due'] : shot ? ['done', 'due', 'window'] : ['done'],
+    word: (s) => words[s],
+    day: (day) => {
+      const onDay = events.filter((e) => e.on_date === day);
+      const logs = onDay.filter((e) => e.method_id === m.id && e.kind !== 'emergency');
+      const since = daysBetween(m.started_on, day);
+      const plan: Plan = since < 0 ? { state: null, text: null, can: [] }
+        : pill ? pillDay(day, since) : cycled ? cycleDay(day, since) : shot ? shotDay(day) : { state: null, text: null, can: ['used'] };
+      return {
+        ...plan,
+        state: logs.some((e) => e.kind === 'missed') ? 'missed' : logs.length ? 'done' : plan.state,
+        logs,
+        emergency: mine ? onDay.filter((e) => e.kind === 'emergency') : [],
+        can: mine && day <= todayIso && day >= addDays(todayIso, -365) ? plan.can : [],
+      };
+    },
+  };
 }

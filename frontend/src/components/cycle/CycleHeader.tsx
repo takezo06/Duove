@@ -75,6 +75,48 @@ export function HeaderShell({ title, subtitle, aside, children }: { title: React
   );
 }
 
+// Whose cycle this is and the switch between the two of you: the part that doesn't need the predictions
+function PersonShell({ who, options, setWho, partnerName, subtitle, children }: {
+  who: Who;
+  options: Who[];
+  setWho: (w: Who) => void;
+  partnerName: string;
+  subtitle: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <HeaderShell
+      title={who === 'me' ? 'Your cycle' : <><span className="text-rose-400">{partnerName}</span>'s cycle</>}
+      subtitle={subtitle}
+      aside={
+        options.length > 1 && (
+          <div role="radiogroup" aria-label="Whose cycle" className="flex gap-2">
+            {options.map((o) => (
+              <Chip key={o} role="radio" aria-checked={who === o} active={who === o} onClick={() => setWho(o)}>
+                {o === 'me' ? 'You' : partnerName}
+              </Chip>
+            ))}
+          </div>
+        )
+      }
+    >
+      {children}
+    </HeaderShell>
+  );
+}
+
+// Shown until birth control has loaded: a natural cycle's phases would be wrong for someone on it
+export function CycleHeaderLoading(props: { who: Who; options: Who[]; setWho: (w: Who) => void; partnerName: string }) {
+  return (
+    <PersonShell {...props} subtitle={<InlineBar w="w-40" />}>
+      <div className="mt-6 pt-6 border-t border-neutral-800" aria-busy="true">
+        <p><InlineBar w="w-64" /></p>
+        <p className="mt-5"><InlineBar w="w-40" /></p>
+      </div>
+    </PersonShell>
+  );
+}
+
 export function CycleHeader({ who, options, setWho, partnerName, model, todayIso, todayLogged, logsReady, onStart, onUpdate, onLogToday, onTrackMine }: {
   who: Who;
   options: Who[];
@@ -135,21 +177,7 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
           : [`${whose} next period should start around ${aroundDay(s.nextStart)}, in ${plural(s.daysUntil, 'day')}.`, `Anywhere from ${dayRange(s.earliest!, s.latest!)} is normal.`];
 
   return (
-    <HeaderShell
-      title={mine ? 'Your cycle' : <><span className="text-rose-400">{partnerName}</span>'s cycle</>}
-      subtitle={subtitle}
-      aside={
-        options.length > 1 && (
-          <div role="radiogroup" aria-label="Whose cycle" className="flex gap-2">
-            {options.map((o) => (
-              <Chip key={o} role="radio" aria-checked={who === o} active={who === o} onClick={() => setWho(o)}>
-                {o === 'me' ? 'You' : partnerName}
-              </Chip>
-            ))}
-          </div>
-        )
-      }
-    >
+    <PersonShell who={who} options={options} setWho={setWho} partnerName={partnerName} subtitle={subtitle}>
       {s && !s.stale && s.layout && <Track s={s} layout={s.layout} />}
       {(line || mine || onTrackMine) && (
         <div className="mt-6 pt-6 border-t border-neutral-800">
@@ -194,7 +222,7 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
           {alert}
         </div>
       )}
-    </HeaderShell>
+    </PersonShell>
   );
 }
 

@@ -18,6 +18,7 @@ const METHOD_IDS = [
 const EVENT_KINDS = ["taken", "missed", "changed", "removed", "ring_in", "ring_out", "shot", "used", "emergency"];
 const PILL_KINDS = ["combined_mono", "combined_multi", "pop_norethindrone", "pop_desogestrel", "pop_drospirenone"];
 const PACK_IDS = ["21_7", "24_4", "26_2", "84_7", "28"];
+const PACK_DAYS: Record<string, number> = { "21_7": 28, "24_4": 28, "26_2": 28, "84_7": 91, "28": 28 };
 const BRAND_IDS = ["nexplanon", "mirena", "liletta", "kyleena", "skyla", "paragard", "other"];
 const SHOT_KINDS = ["im", "subq"];
 const EC_KINDS = ["levonorgestrel", "ulipristal", "copper_iud"];
@@ -43,8 +44,17 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
 // The latest "today" anywhere on Earth (UTC+14), and the earliest (UTC-12)
 const latestToday = () => addDays(new Date().toISOString().slice(0, 10), 1);
 const earliestToday = () => addDays(new Date().toISOString().slice(0, 10), -1);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+const MAX_RANGE = 800; // days of logs one /events read may cover
 const METHOD_COLUMNS = "id, method, details, started_on, ended_on, shared";
 const EVENT_COLUMNS = "id, method_id, kind, on_date, at_time, detail";
+
+// The first day of the pack, or patch or ring cycle, in use on `today`: a partner is sent nothing before it
+function cycleStart(m: { method: string; details: Record<string, unknown> | null; started_on: string }, today: string) {
+  const every = m.method === "pill_combined" ? PACK_DAYS[m.details?.pack as string] ?? 28 : 28; // every other cycle is 4 weeks
+  const since = daysBetween(m.started_on, today);
+  return since > 0 ? addDays(m.started_on, Math.floor(since / every) * every) : m.started_on;
+}
 
 serve((req) =>
   handle(req).catch((err) => {
@@ -83,6 +93,10 @@ async function handle(req: Request) {
   const fromParam = url.searchParams.get("from");
   const badFrom = !!fromParam && !isDay(fromParam);
   const from = fromParam ?? addDays(earliestToday(), -180);
+
+  // The caller's own calendar day decides which pack is current; only a day that is "today" somewhere counts
+  const todayParam = url.searchParams.get("today");
+  const today = isDay(todayParam) && todayParam >= earliestToday() && todayParam <= latestToday() ? todayParam : new Date().toISOString().slice(0, 10);
 
   // The reads that only need the caller's own id start alongside the login check
   const session = openSession(req);
@@ -123,8 +137,9 @@ async function handle(req: Request) {
   };
   const notYours = () => json({ error: "Only the partner with periods sets contraception here." }, 403);
 
-  // GET /contraception/overview?from: your current method, its logs since `from` (default 180 days), your past
-  // methods, and your partner's current method and its logs when they share it. 404 when not paired.
+  // GET /contraception/overview?from&today: your current method, your logs since `from` (default 180 days), the day
+  // of its first log, your past methods, and your partner's current method when they share it, with the logs of
+  // its current pack or cycle (or the last shot) and nothing older. 404 when not paired.
   if (path === "/overview" && req.method === "GET") {
     const relationship = await getActiveRelationship();
     if (!relationship) return json({ error: "No active relationship" }, 404);
@@ -134,26 +149,47 @@ async function handle(req: Request) {
     const [[{ data: methods, error }, { data: events, error: eventsError }], theirs] = await Promise.all([mineRead, current(partnerId)]);
     if (error || eventsError) return failed(error ?? eventsError);
 
-    // The partner's method only while it's shared and they still track a cycle; only its own steps, never uses or emergency contraception
-    let partner: Record<string, unknown> = { shared: false };
-    if (theirs?.shared) {
-      const [stillTracks, { data: partnerEvents, error: partnerError }] = await Promise.all([
-        tracks(partnerId),
-        admin
-          .from("contraception_events").select(EVENT_COLUMNS)
-          .eq("user_id", partnerId).eq("method_id", theirs.id).in("kind", PARTNER_KINDS).gte("on_date", from)
-          .order("on_date", { ascending: true }).limit(400),
-      ]);
-      if (stillTracks) {
-        if (partnerError) return failed(partnerError);
-        partner = { shared: true, method: theirs, events: partnerEvents ?? [] };
-      }
-    }
     const mine = methods ?? [];
-    return json({
-      me: { method: mine.find((m) => !m.ended_on) ?? null, past: mine.filter((m) => m.ended_on), events: events ?? [] },
-      partner,
-    });
+    const method = mine.find((m) => !m.ended_on) ?? null;
+    const readFirst = async () => {
+      if (!method) return null;
+      const { data, error } = await admin
+        .from("contraception_events").select("on_date").eq("user_id", userId).eq("method_id", method.id)
+        .order("on_date", { ascending: true }).limit(1).maybeSingle();
+      if (error) throw error;
+      return data?.on_date ?? null;
+    };
+    // The partner's method only while it's shared and they still track a cycle; only its own steps, never uses or emergency contraception
+    const readPartner = async () => {
+      if (!theirs?.shared) return { shared: false };
+      const logs = admin
+        .from("contraception_events").select(EVENT_COLUMNS)
+        .eq("user_id", partnerId).eq("method_id", theirs.id).in("kind", PARTNER_KINDS);
+      const [stillTracks, { data, error }] = await Promise.all([
+        tracks(partnerId),
+        theirs.method === "shot"
+          ? logs.order("on_date", { ascending: false }).limit(1)
+          : logs.gte("on_date", cycleStart(theirs, today)).order("on_date", { ascending: true }).limit(400),
+      ]);
+      if (!stillTracks) return { shared: false };
+      if (error) throw error;
+      return { shared: true, method: theirs, events: data ?? [] };
+    };
+    const [first, partner] = await Promise.all([readFirst(), readPartner()]);
+    return json({ me: { method, past: mine.filter((m) => m.ended_on), events: events ?? [], from, first }, partner });
+  }
+
+  // GET /contraception/events?from&to: your own logs between two days, for older months of the calendar
+  if (path === "/events" && req.method === "GET") {
+    const to = url.searchParams.get("to");
+    if (!isDay(fromParam) || !isDay(to)) return json({ error: "Dates must look like 2026-10-17" }, 400);
+    const days = daysBetween(fromParam, to);
+    if (days < 0 || days > MAX_RANGE) return json({ error: "Pick a shorter range of days." }, 400);
+    const { data, error } = await admin
+      .from("contraception_events").select(EVENT_COLUMNS).eq("user_id", userId).gte("on_date", fromParam).lte("on_date", to)
+      .order("on_date", { ascending: true }).limit(800);
+    if (error) return failed(error);
+    return json(data ?? []);
   }
 
   // POST /contraception/method { method, details, started_on }: start a method, ending the current one

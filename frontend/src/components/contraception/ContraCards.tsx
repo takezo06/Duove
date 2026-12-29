@@ -118,7 +118,7 @@ export function SettingsCard({ method, partnerName, onChange, onShare, onStop }:
       >
         <span className="min-w-0">
           <span className={`block font-semibold text-white ${method.shared ? '' : 'group-hover:text-rose-400'} transition`}>Share with {partnerName}</span>
-          <span className="block text-sm text-neutral-400 mt-1">{partnerName} sees your method, today's status and what's coming up. Never your history or emergency contraception.</span>
+          <span className="block text-sm text-neutral-400 mt-1">{partnerName} sees your method, the pack or cycle you're on and what's coming up. Never earlier days, the uses you log or emergency contraception.</span>
         </span>
         <span className="flex items-center gap-2 shrink-0">
           {spin('share')}
@@ -178,7 +178,7 @@ export function EmergencyModal({ onSave, onClose }: { onSave: (ec: EcKind, day: 
   );
 }
 
-// Changes, shots, uses, emergency contraception and earlier methods, newest first. Daily pills live on the pack.
+// Changes, shots, uses, emergency contraception and earlier methods, newest first. Pills taken live on the calendar.
 export function HistoryCard({ events, past, current, todayIso, onRemove, onEmergency }: {
   events: ContraEvent[];
   past: Method[];
