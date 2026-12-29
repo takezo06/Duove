@@ -52,6 +52,11 @@ export function CycleTracker() {
     () => cycleModel(periods ?? [], todayIso, method, { usual: person?.usual, positiveTests: person?.positiveTests }),
     [periods, todayIso, method, person?.usual, person?.positiveTests],
   );
+  // What the header's reference bar shows on a pack, patch or ring: these periods without the birth control
+  const natural = useMemo(
+    () => (method?.breaks ? cycleModel(periods ?? [], todayIso, null, { usual: person?.usual }).summary : null),
+    [periods, todayIso, method, person?.usual],
+  );
   const s = model.summary;
   const mine = who === 'me';
   const partnerName = overview?.partner.name ?? '';
@@ -118,6 +123,7 @@ export function CycleTracker() {
           setWho={setPick}
           partnerName={partnerName}
           model={model}
+          natural={natural}
           todayIso={todayIso}
           todayLogged={!!c.logs?.[todayIso]}
           logsReady={ready(todayIso)}

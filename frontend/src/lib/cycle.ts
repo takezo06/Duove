@@ -233,6 +233,12 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
     return out;
   }
 
+  // The pack, patch or ring cycle today falls in: active days up to `breakFrom`, then the break through `to`
+  const packStart = breaks && addDays(breaks.from, Math.floor(daysBetween(breaks.from, todayIso) / breaks.every) * breaks.every);
+  const pack = breaks && packStart
+    ? { from: packStart, breakFrom: addDays(packStart, breaks.every - breaks.days), to: addDays(packStart, breaks.every - 1) }
+    : null;
+
   const current = layout(curLength, bleedOf(last), tested ?? curLength - 14);
   const windowFrom = (start: string, l: Layout) => ({
     start: addDays(start, l.fertileStart - 1),
@@ -265,6 +271,8 @@ export function cycleModel(periods: Period[], todayIso: string, hormonal: Hormon
       stale,
       // The phase layout; null on hormonal birth control (no ovulation to place)
       layout: hormonal ? null : current,
+      // What the header's bar shows instead on a schedule with breaks; null otherwise
+      pack,
       fertile: hormonal || late ? null : todayIso <= thisWindow.end ? thisWindow : windowFrom(firstFuture, layout(length, bleed)),
       openPeriod: open,
       // Birth control shaping the predictions: a pack, patch or ring's breaks, or irregular bleeding

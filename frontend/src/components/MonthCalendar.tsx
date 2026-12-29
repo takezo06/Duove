@@ -125,7 +125,7 @@ export function MonthCalendar({ month, setMonth, selected, onSelect, todayIso, l
               tabIndex={day === tabbable ? 0 : -1}
               onClick={() => onSelect(day, true)}
               onKeyDown={(e) => onKey(e, day)}
-              className={`relative h-11 md:h-12 rounded-xl border flex flex-col items-center justify-center gap-1 text-sm tabular-nums transition cursor-pointer ${focusRing} ${className} ${isToday ? 'font-bold' : ''} ${isSelected ? `ring-2 ring-inset ${ring}` : ''}`}
+              className={`relative h-11 md:h-12 rounded-xl border flex flex-col items-center justify-center gap-1 text-sm tabular-nums transition active:bg-neutral-700 active:duration-0 cursor-pointer ${focusRing} ${className} ${isToday ? 'font-bold' : ''} ${isSelected ? `ring-2 ring-inset ${ring}` : ''}`}
             >
               {+day.slice(8)}
               {marks}
