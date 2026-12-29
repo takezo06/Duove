@@ -101,7 +101,7 @@ export function PastCycles({ model, mine, name, onPick }: { model: CycleModel; m
             const len = r.length ?? day;
             return (
               <li key={r.start}>
-                <button onClick={() => onPick(r.start)} className={`w-full text-left p-3 rounded-xl hover:bg-neutral-800/50 transition cursor-pointer ${focusRing}`}>
+                <button onClick={() => onPick(r.start)} className={`w-full text-left p-3 rounded-xl hover:bg-neutral-800/50 active:bg-neutral-800 active:duration-0 transition cursor-pointer ${focusRing}`}>
                   <span className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="text-white font-medium">{shortDay(r.start)}</span>
                     <span className="text-neutral-400 tabular-nums">

@@ -207,6 +207,7 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ## Changelog
 
 ### December 2026
+- **Cycle bar on birth control:** a pill, patch or ring with breaks now shows its pack as a bar, active days then the break, where the phase bar used to disappear. A thinner bar under it estimates where the cycle would be without birth control.
 - **Cycle page loading:** the page waits for birth control before it draws any prediction, so someone on the pill no longer sees a fertile phase flash by first.
 - **Contraception calendar:** a real month calendar with a card for the picked day replaces the pack drawing, and older months load as you open them. A partner you share with is now sent only the pack or cycle in use, never older logs.
 - **One-request dashboard:** the `home` function answers with everything the dashboard shows, built by the same shared code as each page's own route. If it fails, the dashboard asks those routes instead.

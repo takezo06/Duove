@@ -187,6 +187,14 @@ s = m.summary!;
 assert.equal(s.nextStart, '2026-10-20'); assert.equal(s.earliest, '2026-10-20'); assert.equal(s.latest, '2026-10-20');
 assert.equal(s.length, 28); assert.equal(s.bleed, 7); assert.equal(s.source, 'method'); assert.equal(s.method, 'breaks');
 assert.equal(s.fertile, null); assert.equal(s.layout, null); assert.equal(s.phase, null); assert.equal(s.late, false);
+// The bar is the pack today falls in, on its first day, its last and the next pack's first; none without breaks
+const packAt = (day: string, breaks: { from: string; every: number; days: number } | null = { from: '2026-12-26', every: 28, days: 7 }) =>
+  cycleModel([p('a', '2026-12-22', '2026-12-25')], day, { breaks }).summary!.pack;
+const firstPack = { from: '2026-12-26', breakFrom: '2027-01-16', to: '2027-01-22' };
+for (const day of ['2026-12-26', '2026-12-29', '2027-01-16', '2027-01-22']) assert.deepEqual(packAt(day), firstPack);
+assert.equal(packAt('2027-01-23')!.from, '2027-01-23');
+assert.equal(packAt('2026-12-29', null), null);
+assert.equal(cycleModel([p('a', '2026-12-22', '2026-12-25')], '2026-12-29').summary!.pack, null);
 assert.deepEqual(m.day('2026-10-19'), { day: 29, phase: null, ovulation: false, period: null });
 assert.deepEqual(m.day('2026-10-20'), { day: 30, phase: 'menstrual', ovulation: false, period: 'predicted' });
 assert.equal(m.day('2026-10-26')!.period, 'predicted');

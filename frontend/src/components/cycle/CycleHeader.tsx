@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Pencil, Plus } from 'lucide-react';
-import { Chip, InlineBar, focusRing, primaryButton, secondaryButton, surface, textLink } from '../Card';
+import { Chip, InlineBar, focusRing, inset, primaryButton, secondaryButton, surface, textLink } from '../Card';
 import { plural } from '../../lib/plural';
-import { parseDay, type CycleModel, type CycleSummary, type Phase } from '../../lib/cycle';
+import { addDays, daysBetween, parseDay, type CycleModel, type CycleSummary, type Phase } from '../../lib/cycle';
 import type { Who } from '../../hooks/useCycle';
 import { dayRange, phaseColors, relativeDay, shortDay } from './constants';
 import { useOffline } from '../../hooks/useOffline';
@@ -12,51 +12,92 @@ import { useAction } from '../../hooks/useAction';
 const aroundDay = (day: string) => parseDay(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const value = (v: ReactNode) => <span className="text-white font-medium tabular-nums">{v}</span>;
 
-// The cycle on one line: each phase as a segment (the current one lit) and a marker on today
-function Track({ s, layout }: { s: CycleSummary; layout: NonNullable<CycleSummary['layout']> }) {
+interface Segment { key: string; label: string; dot: string; days: number; range: string; on: boolean }
+
+// The cycle on one line: each part as a segment (the current one lit) and a marker on today. `quiet` is the thinner
+// one for a reference under the real bar; `ends` puts two labels under the two ends of the bar they name
+function Track({ segments, at, label, quiet, ends }: { segments: Segment[]; at: number; label: string; quiet?: boolean; ends?: boolean }) {
+  const shown = segments.filter((g) => g.days > 0);
+  const length = shown.reduce((n, g) => n + g.days, 0);
+  const lit = shown.some((g) => g.on);
+  return (
+    <div className={quiet ? 'mt-3' : 'mt-6'}>
+      <div className="relative" role="progressbar" aria-label={label} aria-valuenow={at} aria-valuemin={1} aria-valuemax={length}>
+        <div className={`flex gap-0.5 rounded-full overflow-hidden ${quiet ? 'h-1' : 'h-2'}`}>
+          {shown.map((g) => <div key={g.key} className={`${g.dot} ${lit && !g.on ? 'opacity-40' : ''}`} style={{ flexGrow: g.days }} />)}
+        </div>
+        <span
+          aria-hidden
+          className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-4 ring-neutral-900 ${quiet ? 'w-2.5 h-2.5 bg-neutral-300' : 'w-4 h-4 bg-white'}`}
+          style={{ left: `${((at - 0.5) / length) * 100}%` }}
+        />
+      </div>
+      {ends ? (
+        <ul className="mt-3 flex justify-between gap-4 text-sm text-neutral-400">
+          {shown.map((g) => (
+            <li key={g.key} className="last:text-right">
+              <span className={`block ${g.on ? 'text-white font-medium' : ''}`}>{g.label}</span>
+              <span className="block text-xs tabular-nums mt-1">{g.range}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className={`${quiet ? 'mt-3' : 'mt-4'} grid grid-cols-2 sm:flex sm:flex-wrap gap-x-4 gap-y-2 text-xs text-neutral-400`}>
+          {shown.map((g) => (
+            <li key={g.key} className="flex items-baseline gap-1.5">
+              <span aria-hidden className={`w-2 h-2 shrink-0 rounded-full ${g.dot}`} />
+              {/* Name over days on phones, so the four sit in two even columns */}
+              <span className="flex flex-col sm:flex-row sm:gap-1.5">
+                <span className={g.on ? 'text-white font-medium' : ''}>{g.label}</span>
+                <span className="tabular-nums">{g.range}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function PhaseTrack({ s, layout, reference }: { s: CycleSummary; layout: NonNullable<CycleSummary['layout']>; reference?: boolean }) {
   const { length, bleed, fertileStart, ovulation } = layout;
-  const segments: [Phase, number, number][] = [
+  const phases: [Phase, number, number][] = [
     ['menstrual', 1, bleed],
     ['follicular', bleed + 1, fertileStart - 1],
     ['fertile', fertileStart, ovulation],
     ['luteal', ovulation + 1, length],
   ];
-  const at = Math.min(s.day, length);
   return (
-    <div className="mt-6">
-      <div
-        className="relative"
-        role="progressbar"
-        aria-label={`Cycle day ${s.day} of about ${length}`}
-        aria-valuenow={at}
-        aria-valuemin={1}
-        aria-valuemax={length}
-      >
-        <div className="flex gap-0.5 h-2 rounded-full overflow-hidden">
-          {segments.map(([phase, from, to]) =>
-            to >= from ? (
-              <div key={phase} className={`${phaseColors[phase].dot} ${s.phase && s.phase !== phase ? 'opacity-40' : ''}`} style={{ flexGrow: to - from + 1 }} />
-            ) : null,
-          )}
-        </div>
-        <span
-          aria-hidden
-          className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white ring-4 ring-neutral-900"
-          style={{ left: `${((at - 0.5) / length) * 100}%` }}
-        />
-      </div>
-      <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-400">
-        {segments.map(([phase, from, to]) =>
-          to >= from ? (
-            <li key={phase} className="flex items-center gap-1.5">
-              <span aria-hidden className={`w-2 h-2 rounded-full ${phaseColors[phase].dot}`} />
-              <span className={s.phase === phase ? 'text-white font-medium' : ''}>{phaseColors[phase].label}</span>
-              <span className="tabular-nums">{from === to ? `day ${from}` : `days ${from}–${to}`}</span>
-            </li>
-          ) : null,
-        )}
-      </ul>
-    </div>
+    <Track
+      at={Math.min(s.day, length)}
+      label={`${reference ? 'Without birth control: cycle' : 'Cycle'} day ${s.day} of about ${length}`}
+      quiet={reference}
+      segments={phases.map(([phase, from, to]) => ({
+        key: phase, label: phaseColors[phase].label, dot: phaseColors[phase].dot, days: to - from + 1,
+        range: from === to ? `day ${from}` : `days ${from}–${to}`, on: s.phase === phase,
+      }))}
+    />
+  );
+}
+
+// On a pill, patch or ring with breaks there's no ovulation to place, so the bar is the pack. It gives dates, since
+// a pack's days don't line up with the cycle day above it.
+function PackTrack({ pack, todayIso }: { pack: NonNullable<CycleSummary['pack']>; todayIso: string }) {
+  const at = daysBetween(pack.from, todayIso) + 1;
+  const total = daysBetween(pack.from, pack.to) + 1;
+  const active = daysBetween(pack.from, pack.breakFrom);
+  // Not dayRange: it adds the years to a pack that crosses New Year
+  const span = (a: string, b: string) => `${shortDay(a)} – ${shortDay(b)}`;
+  return (
+    <Track
+      at={at}
+      label={`Birth control day ${at} of ${total}`}
+      ends
+      segments={[
+        { key: 'active', label: 'Active days', dot: 'bg-teal-300', days: active, range: span(pack.from, addDays(pack.breakFrom, -1)), on: at <= active },
+        { key: 'break', label: 'Break', dot: 'bg-red-500', days: total - active, range: span(pack.breakFrom, pack.to), on: at > active },
+      ]}
+    />
   );
 }
 
@@ -109,6 +150,8 @@ function PersonShell({ who, options, setWho, partnerName, subtitle, children }: 
 export function CycleHeaderLoading(props: { who: Who; options: Who[]; setWho: (w: Who) => void; partnerName: string }) {
   return (
     <PersonShell {...props} subtitle={<InlineBar w="w-40" />}>
+      <div className="mt-6 h-2 rounded-full bg-neutral-800 animate-pulse" aria-hidden />
+      <p className="mt-4 text-xs"><InlineBar w="w-56" /></p>
       <div className="mt-6 pt-6 border-t border-neutral-800" aria-busy="true">
         <p><InlineBar w="w-64" /></p>
         <p className="mt-5"><InlineBar w="w-40" /></p>
@@ -117,12 +160,13 @@ export function CycleHeaderLoading(props: { who: Who; options: Who[]; setWho: (w
   );
 }
 
-export function CycleHeader({ who, options, setWho, partnerName, model, todayIso, todayLogged, logsReady, onStart, onUpdate, onLogToday, onTrackMine }: {
+export function CycleHeader({ who, options, setWho, partnerName, model, todayIso, todayLogged, logsReady, onStart, onUpdate, onLogToday, onTrackMine, natural }: {
   who: Who;
   options: Who[];
   setWho: (w: Who) => void;
   partnerName: string;
   model: CycleModel;
+  natural: CycleSummary | null; // the same periods as if there were no birth control, for the reference bar
   todayIso: string;
   todayLogged: boolean;
   logsReady: boolean; // today's log has loaded, so the modal never opens blank over it
@@ -178,7 +222,16 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
 
   return (
     <PersonShell who={who} options={options} setWho={setWho} partnerName={partnerName} subtitle={subtitle}>
-      {s && !s.stale && s.layout && <Track s={s} layout={s.layout} />}
+      {s && !s.stale && s.layout && <PhaseTrack s={s} layout={s.layout} />}
+      {s?.pack && <PackTrack pack={s.pack} todayIso={todayIso} />}
+      {/* Hidden once the last logged period is too old to guess from */}
+      {s?.pack && natural?.layout && !natural.late && !natural.stale && (
+        <div className={`${inset} mt-6`}>
+          <p className="text-sm text-neutral-200">Without birth control, {mine ? 'your' : `${partnerName}'s`} cycle would be about here</p>
+          <PhaseTrack s={natural} layout={natural.layout} reference />
+          <p className="mt-3 text-xs text-neutral-400">Only an estimate from logged periods. Don't use it to tell which days are fertile or safe.</p>
+        </div>
+      )}
       {(line || mine || onTrackMine) && (
         <div className="mt-6 pt-6 border-t border-neutral-800">
           {line && <p className="text-neutral-200">{line}</p>}
@@ -202,23 +255,25 @@ export function CycleHeader({ who, options, setWho, partnerName, model, todayIso
               </button>
             </div>
           )}
-          {onTrackMine && (
-            <button
-              onClick={run('mine', onTrackMine, "Your answer didn't save. Try again.")}
-              disabled={!!busy || offline}
-              className={`${line ? 'mt-4' : ''} inline-flex items-center gap-2 text-sm font-medium text-neutral-400 hover:text-rose-400 transition rounded cursor-pointer disabled:opacity-50 ${focusRing}`}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <Link
+              to="/cycle/contraception"
+              className={`group flex w-fit items-center gap-2 text-sm font-medium text-neutral-300 hover:text-rose-400 transition rounded ${focusRing}`}
             >
-              {spin('mine')}
-              Have periods too? Track your cycle
-            </button>
-          )}
-          <Link
-            to="/cycle/contraception"
-            className={`group mt-5 flex w-fit items-center gap-2 text-sm font-medium text-neutral-400 hover:text-rose-400 transition rounded ${focusRing}`}
-          >
-            {mine ? 'Your contraception' : `${partnerName}'s contraception`}
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
-          </Link>
+              {mine ? 'Your contraception' : `${partnerName}'s contraception`}
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
+            </Link>
+            {onTrackMine && (
+              <button
+                onClick={run('mine', onTrackMine, "Your answer didn't save. Try again.")}
+                disabled={!!busy || offline}
+                className={`inline-flex items-center gap-2 text-sm font-medium text-neutral-400 hover:text-rose-400 transition rounded cursor-pointer disabled:opacity-50 ${focusRing}`}
+              >
+                {spin('mine')}
+                Have periods too? Track your cycle
+              </button>
+            )}
+          </div>
           {alert}
         </div>
       )}
