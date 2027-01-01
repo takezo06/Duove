@@ -52,7 +52,7 @@
 
 ### The rest
 - **Dashboard:** a bento grid with your year together, today's question, cravings, the cycle phase and your newest letter. Each card fills in as its data arrives.
-- **Celebrations:** the year track on the dashboard and the monthsary bar on the Partner page fill up to today when you open them, then hearts pop at the end. On a monthsary there's a small burst of confetti, and on your anniversary it covers the whole screen and the dashboard wishes you a happy anniversary.
+- **Celebrations:** the year track on the dashboard and the monthsary bar on the Partner page fill up to today when you open them, then hearts pop at the end. On a monthsary there's a small burst of confetti, and on your anniversary it covers the whole screen and the dashboard wishes you a happy anniversary. If the dashboard is open at midnight, it celebrates right then.
 - **Partner:** pair with an invite code, and see a live counter of your time together (from your anniversary once it has passed).
 - **Notifications page:** a day-by-day timeline of what your partner did, with an unread count in the sidebar.
 - **Profile:** photo, name, password reset, your relationship, cycle settings, notifications, and account deletion (which also deletes your photos).
@@ -208,6 +208,7 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ## Changelog
 
 ### January 2027
+- **Midnight celebrations:** a dashboard left open moves to the new day at midnight, or when you come back to it, so a monthsary or anniversary celebrates without a reload. The days together count now changes at your local midnight too.
 - **Longer letters:** a letter can run to 120,000 characters, about 20,000 words, up from 5,000 characters. One that's too long says by how much and waits to be shortened, instead of losing its ending. An unfinished letter's text is kept when you close the window, and after a refresh too if "Faster loading" is on.
 
 ### December 2026
