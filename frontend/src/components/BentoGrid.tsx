@@ -221,6 +221,7 @@ export function BentoGrid() {
     userAvatar,
     partnerName,
     partnerAvatar,
+    today,
     daysTogether,
     since,
     cycle,
@@ -327,7 +328,8 @@ export function BentoGrid() {
           </div>
         )}
 
-        {year && <YearTogether year={year} />}
+        {/* Keyed by day: at midnight it starts over, so a monthsary or anniversary celebrates then */}
+        {year && <YearTogether key={today} year={year} />}
       </section>
 
       {/* Daily question */}

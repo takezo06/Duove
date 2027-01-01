@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { cycleModel, today, type Phase } from '../lib/cycle';
+import { cycleModel, type Phase } from '../lib/cycle';
+import { relationshipYear } from '../lib/relationshipYear';
 import { tracks } from './useCycle';
 import { signedIn, useHome } from './useHome';
 import { useHormonal } from './useHormonal';
+import { useToday } from './useToday';
 import { useCravings, useMyProfile, useOverview, useStats } from './useShared';
 import { useAuth } from '../context/auth';
 
@@ -12,6 +14,7 @@ export interface DashboardData {
   userAvatar: string | null;
   partnerName: string;
   partnerAvatar: string | null;
+  today: string; // the local day, 'YYYY-MM-DD'; changes at midnight
   daysTogether: number;
   since: string | null; // anniversary date, or pairing date if none set
   // The cycle the tracker opens on: yours if you track one, else your partner's (`whose` is their name)
@@ -52,7 +55,7 @@ export function useDashboardData(): DashboardData {
   const cravings = useCravings(relId, home.cravings);
   const [latestLetter, setLatestLetter] = useState<DashboardData['latestLetter']>();
   const [currentQuestion, setCurrentQuestion] = useState<DashboardData['currentQuestion']>();
-  const [now] = useState(() => Date.now());
+  const today = useToday();
 
   // Tiles only this page shows
   useEffect(() => {
@@ -76,8 +79,8 @@ export function useDashboardData(): DashboardData {
   const o = overview.data;
   const who = o ? (tracks(o.me) ? o.me : tracks(o.partner) ? o.partner : null) : null;
   // Birth control changes the predictions, as on the cycle page
-  const hormonal = useHormonal(!!who, today(), home.hormonal);
-  const s = who && o && hormonal !== undefined && cycleModel(who.periods, today(), hormonal[who === o.me ? 'me' : 'partner'], { usual: who.usual, positiveTests: who.positiveTests }).summary;
+  const hormonal = useHormonal(!!who, today, home.hormonal);
+  const s = who && o && hormonal !== undefined && cycleModel(who.periods, today, hormonal[who === o.me ? 'me' : 'partner'], { usual: who.usual, positiveTests: who.positiveTests }).summary;
   const cycle = (o === undefined && !overview.error) || (who && hormonal === undefined) ? undefined
     : s && o ? { phase: s.phase, daysUntilPeriod: s.daysUntil, late: s.late, cycleDay: s.day, length: s.length, whose: who === o.me ? null : o.partner.name }
     : null;
@@ -101,7 +104,8 @@ export function useDashboardData(): DashboardData {
     userAvatar: profile.data?.avatar_url || null,
     partnerName: st?.partner.display_name || 'Your Partner',
     partnerAvatar: st?.partner.avatar_url || null,
-    daysTogether: startDateStr ? Math.floor((now - new Date(startDateStr).getTime()) / (1000 * 60 * 60 * 24)) : 0,
+    today,
+    daysTogether: startDateStr ? relationshipYear(startDateStr).totalDays : 0,
     since: startDateStr || null,
     cycle,
     latestLetter,
