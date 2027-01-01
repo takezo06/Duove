@@ -49,7 +49,7 @@ export function RecentLetters({ letters, openId, readerId, meId, partnerName, on
                   <span className={`mt-1 font-semibold leading-snug line-clamp-2 break-words transition ${on ? 'text-white' : 'text-white group-hover:text-rose-400'}`}>
                     {l.heading}
                   </span>
-                  <span className="mt-1 text-sm text-neutral-400 line-clamp-1 break-words">{l.message}</span>
+                  <span className="mt-1 text-sm text-neutral-400 line-clamp-1 break-words">{l.message.slice(0, 200)}</span>
                 </span>
               </button>
             </li>

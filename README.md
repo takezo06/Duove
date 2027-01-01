@@ -21,10 +21,11 @@
 - Write a letter to your partner. It arrives sealed, and only the person it was written to can open it.
 - Add a bouquet of up to 12 stems in a wrap you pick. Each flower carries a meaning, and you both see the same arrangement.
 - Tuck a photo into the flowers. Photos shrink to a square on your device and live in a private bucket behind short-lived signed links.
+- Room for about 20,000 words (120,000 characters), and an unfinished letter is still there if you close the window.
 - Attach a Spotify song that plays inside the letter (only after you allow Spotify in the cookie settings).
 - The letters page is a desk: the latest letter is open, recent letters sit beside it, and every letter is kept in an envelope box that loads as you scroll.
 - Every letter from your partner opens from its envelope. One you've already read stays shut for a moment, then opens by itself (tap it to skip the wait).
-- Letters you've loaded can be read offline.
+- Letters you've loaded can be read offline (the newest ones, if they'd overfill the browser's storage).
 
 ### Daily question
 - One question a day for both of you, drawn from 210+ questions across relationship categories. You can bias it toward a category you like, or skip a question nobody has answered yet.
@@ -205,6 +206,9 @@ Changes reach `main` through a pull request, and GitHub only allows the merge on
 ---
 
 ## Changelog
+
+### January 2027
+- **Longer letters:** a letter can run to 120,000 characters, about 20,000 words, up from 5,000 characters. One that's too long says by how much and waits to be shortened, instead of losing its ending. An unfinished letter's text is kept when you close the window, and after a refresh too if "Faster loading" is on.
 
 ### December 2026
 - **Cycle bar on birth control:** a pill, patch or ring with breaks now shows its pack as a bar, active days then the break, where the phase bar used to disappear. A thinner bar under it estimates where the cycle would be without birth control.

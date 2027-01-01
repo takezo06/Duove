@@ -8,6 +8,8 @@ import type { Letter } from './LetterReader';
 import { Bouquet } from '../flowers/Bouquet';
 import { BouquetBuilder } from '../flowers/BouquetBuilder';
 import { listStems, wrapOf, type Bouquet as BouquetValue } from '../../lib/bouquet';
+import { letterRoom } from '../../lib/letterLimits';
+import { clearDraft, readDraft, saveDraft, type LetterDraft } from '../../lib/letterDraft';
 import { plural } from '../../lib/plural';
 import { useOffline } from '../../hooks/useOffline';
 import { uploadLetterPhoto, type LetterPhoto } from '../../lib/photo';
@@ -20,18 +22,25 @@ interface Track {
 }
 
 interface SendLetterModalProps {
+  draftId: string | null; // where the draft is kept (lib/letterDraft.ts); null keeps none
   myName: string;
   partnerName: string;
   onClose: () => void;
   onSent: (letter: Letter) => void;
 }
 
-export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLetterModalProps) {
+export function SendLetterModal({ draftId, myName, partnerName, onClose, onSent }: SendLetterModalProps) {
   const offline = useOffline();
-  const [recipientName, setRecipientName] = useState(partnerName);
-  const [senderName, setSenderName] = useState(myName);
-  const [heading, setHeading] = useState('');
-  const [body, setBody] = useState('');
+  // What's typed is kept as a draft on every change, and comes back when the window is opened again
+  const [restored] = useState(() => readDraft(draftId));
+  const [text, setText] = useState<LetterDraft>(restored ?? { to: partnerName, from: myName, heading: '', body: '' });
+  const { to: recipientName, from: senderName, heading, body } = text;
+  const edit = (change: Partial<LetterDraft>) => {
+    const next = { ...text, ...change };
+    setText(next);
+    saveDraft(draftId, next);
+  };
+  const room = letterRoom(body);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [selectedSong, setSelectedSong] = useState<Track | null>(null);
@@ -48,7 +57,7 @@ export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLe
   const uploaded = useRef<{ blob: Blob; path: string } | null>(null);
   const flowersButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
-  const canSend = heading.trim() !== '' && body.trim() !== '' && !sending;
+  const canSend = heading.trim() !== '' && body.trim() !== '' && !room.over && !sending;
 
   // Back from the builder: focus returns to the flowers field it was opened from
   useEffect(() => {
@@ -114,6 +123,7 @@ export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLe
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      clearDraft(draftId, text);
       onSent(res.data);
       onClose();
     } catch (err) {
@@ -145,16 +155,17 @@ export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLe
   return (
     <Modal label={`Write to ${partnerName}`} onClose={onClose} wide>
       <h2 className="text-xl font-bold text-white pr-10">Write to {partnerName}</h2>
+      {restored && <p className="mt-1 text-sm text-neutral-400">Your unfinished letter is still here.</p>}
 
       <form onSubmit={handleSend} className="mt-6 space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="letter-to" className="block text-sm text-neutral-400 mb-2">To</label>
-            <input id="letter-to" type="text" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} maxLength={80} className={field} />
+            <input id="letter-to" type="text" value={recipientName} onChange={(e) => edit({ to: e.target.value })} maxLength={80} className={field} />
           </div>
           <div>
             <label htmlFor="letter-from" className="block text-sm text-neutral-400 mb-2">Signed</label>
-            <input id="letter-from" type="text" value={senderName} onChange={(e) => setSenderName(e.target.value)} maxLength={80} placeholder="Your name or nickname" className={field} />
+            <input id="letter-from" type="text" value={senderName} onChange={(e) => edit({ from: e.target.value })} maxLength={80} placeholder="Your name or nickname" className={field} />
           </div>
         </div>
 
@@ -164,7 +175,7 @@ export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLe
             id="letter-heading"
             type="text"
             value={heading}
-            onChange={(e) => setHeading(e.target.value)}
+            onChange={(e) => edit({ heading: e.target.value })}
             maxLength={120}
             placeholder="My favorite memory with you"
             className={field}
@@ -176,11 +187,17 @@ export function SendLetterModal({ myName, partnerName, onClose, onSent }: SendLe
           <textarea
             id="letter-message"
             value={body}
-            onChange={(e) => setBody(e.target.value)}
-            maxLength={5000}
+            onChange={(e) => edit({ body: e.target.value })}
+            aria-invalid={room.over}
+            aria-describedby={room.note ? 'letter-room' : undefined}
             placeholder={`Dear ${partnerName},`}
             className={`${field} h-48 md:h-64 resize-y leading-relaxed`}
           />
+          {room.note && (
+            <p id="letter-room" className={`mt-2 text-sm tabular-nums ${room.over ? 'text-rose-300' : 'text-neutral-400'}`}>{room.note}</p>
+          )}
+          {/* Said once when it goes over, not on every key */}
+          <p role="status" className="sr-only">{room.over ? 'This letter is too long to send.' : ''}</p>
         </div>
 
         <div>

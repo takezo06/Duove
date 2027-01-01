@@ -52,6 +52,9 @@ function cleanBouquet(v: unknown): { ok: true; value: unknown } | { ok: false } 
   return valid ? { ok: true, value: { v: 1, stems, wrap: b.wrap, seed: b.seed } } : { ok: false };
 }
 
+// About 20,000 words. The same number as MAX_LETTER in frontend/src/lib/letterLimits.ts.
+const MAX_MESSAGE = 120_000;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return handleOptions();
 
@@ -122,8 +125,12 @@ serve(async (req) => {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Invalid request body" }, 400);
     const heading = text(body.heading, 120);
-    const message = text(body.message, 5000);
+    const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!heading || !message) return json({ error: "A letter needs a heading and a message" }, 400);
+    // Refused, never cut: a letter must not arrive without its ending
+    if (message.length > MAX_MESSAGE) {
+      return json({ error: `Your letter is ${(message.length - MAX_MESSAGE).toLocaleString("en")} characters too long. Shorten it and send it again.` }, 400);
+    }
     const bouquet = cleanBouquet(body.bouquet);
     if (!bouquet.ok) return json({ error: "Those flowers didn't come through. Pick them again." }, 400);
     // A photo is tucked into the flowers, so it needs them, and it must be one this sender uploaded

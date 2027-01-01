@@ -33,7 +33,7 @@ export function CookiePolicy() {
   return (
     <LegalPage
       title="Cookie policy"
-      updated="2026-12-19"
+      updated="2027-01-01"
       summary={
         <>
           <Bullets>
@@ -89,7 +89,8 @@ export function CookiePolicy() {
           <StorageItem name="Faster loading" storageKey="duove:…" by="Duove" lasts="Until you sign out or turn it off">
             Keeps a copy of your profile, your partner's name, your relationship details and stats, your cravings, your
             cycle overview and the letters you've loaded on this device, so pages show them at once instead of waiting for
-            the server, and you can read those letters offline.
+            the server, and you can read those letters offline. It also keeps the text of a letter you haven't finished, until
+            you send it. If your letters take up too much space, the oldest copies are removed from this device first.
           </StorageItem>
           <StorageItem id="push" name="Notifications" storageKey="Push subscription (kept by your browser)" by="Duove, through your browser" lasts="Until you turn notifications off or your browser drops it">
             When you turn notifications on for this device, your browser keeps a push subscription for it: an address at your

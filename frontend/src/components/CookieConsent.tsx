@@ -26,7 +26,7 @@ const options = [
     key: 'cache',
     name: 'Faster loading',
     icon: Zap,
-    description: 'Saves your profile, partner, cravings, cycle overview and letters on this device so pages open at once and letters can be read offline. Deleted when you sign out.',
+    description: 'Saves your profile, partner, cravings, cycle overview, letters and any unfinished letter on this device so pages open at once and letters can be read offline. Deleted when you sign out.',
   },
   {
     key: 'spotify',
