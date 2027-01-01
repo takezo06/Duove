@@ -13,6 +13,7 @@ import { PushPrompt } from '../components/PushPrompt';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { apiError } from '../lib/apiError';
 import { daysAgo } from '../lib/when';
+import { draftKey } from '../lib/letterDraft';
 import { saveLetters, savedLetters } from '../lib/savedLetters';
 import { useAuth } from '../context/auth';
 import { useMyProfile, useRelationship, useStats } from '../hooks/useShared';
@@ -285,8 +286,10 @@ export function LoveLetters() {
         </div>
       )}
 
-      {composing && (
+      {/* Waits for the relationship: the draft and the partner's name come from it */}
+      {composing && (rel.data || rel.error != null) && (
         <SendLetterModal
+          draftId={rel.data && me.id ? draftKey(me.id, rel.data.relationship.id) : null}
           myName={me.name}
           partnerName={partnerName}
           onClose={() => setComposing(false)}

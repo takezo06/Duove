@@ -15,7 +15,8 @@ import { saveLetters, savedLetters } from '../lib/savedLetters';
 import { useAuth } from '../context/auth';
 import { useRelationship, useStats } from '../hooks/useShared';
 
-const PAGE = 30;
+// Letters come whole and can run to 120,000 characters, so a page stays small
+const PAGE = 12;
 
 // One page of letters, newest first. `before` is the created_at of the oldest letter already shown.
 async function fetchLetters(before?: string): Promise<Letter[]> {
@@ -230,7 +231,8 @@ export function AllLoveLetters() {
       )}
 
       {reading && (
-        <Modal label={reading.heading} onClose={close} wide>
+        // Keyed by letter, so Newer and Older start at the top of the next one
+        <Modal key={reading.id} label={reading.heading} onClose={close} wide>
           <LetterReader
             letter={reading}
             mine={reading.sender_id === meId}

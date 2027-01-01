@@ -58,6 +58,8 @@ Helpers:
 - `components/cycle/constants.ts`: `phaseColors` for cycle phases, the log options with `labelOf()`, and the cycle date formatters (`shortDay`, `longDay`, `dayRange`, `relativeDay`).
 - `src/lib/bouquet.ts`: the flower catalog (`FLOWERS`), the wraps (`WRAPS`), `arrange()` and `greenery()` (where each stem and sprig sits), `addStem`/`removeStem`/`rearrange`, and the words (`describe`, `listStems`, `countLabel`). Verify changes with `node frontend/scripts/bouquet.check.ts` (from the repo root); it also checks the love-letters function's copy of the ids.
 - `src/lib/photo.ts`: `preparePhoto(file, size)` crops a picked photo to a square and re-encodes it (WebP, JPEG fallback, GIFs as they are, which also drops location data), `uploadPhoto()` uploads into the user's own folder with real progress. `lib/avatar.ts` (profile photos) and `prepareLetterPhoto`/`uploadLetterPhoto` (the polaroid in a letter's flowers) are built on it.
+- `src/lib/letterLimits.ts`: `MAX_LETTER` (120,000 characters, about 20,000 words; the love-letters function has the same number), `letterRoom()` for the counter, and `newestThatFit()`, which keeps saved letters within the browser's storage. Verify changes with `node frontend/scripts/letterLimits.check.ts`.
+- `src/lib/letterDraft.ts`: the unfinished letter, one per relationship, kept through `lib/cache.ts`.
 - `src/lib/consent.ts` + `hooks/useConsent.ts`: the visitor's cookie choice (`cache` for "Faster loading", `spotify` for Spotify players), `null` until they choose; `saveConsent()`, `openCookieSettings()`. Anything new that keeps data on the device or loads a third party that sets cookies goes through it and gets an item in `pages/CookiePolicy.tsx` (essential storage gets an item too). A new optional category is a new boolean field there, and everyone is asked again. Verify changes with `node frontend/scripts/consent.check.ts`.
 
 **Adding a new shared style:** add it to `Card.tsx` (styles and components) or `src/lib/` (logic) the first time a second file needs it, then import it everywhere. `Card.tsx` may only export strings and components (fast refresh), so a style that takes arguments becomes a component, like `Chip`.
@@ -318,6 +320,11 @@ How an open letter reads, on the desk and in the envelope box's modal:
 - Heading `text-xl font-bold leading-snug`. Body at base size, `leading-relaxed`, the greeting in `text-rose-400 font-semibold`, and the signature right-aligned in `font-semibold text-white` under a `w-10 h-px bg-rose-400/60` rule. Sections inside follow the normal `mt-6 pt-6 border-t` rhythm.
 - The letter is personal through these details, not through bigger type. Keep every size on the scale in section 4.
 
+### Writing a letter (`SendLetterModal`)
+
+- No `maxLength` on the letter: a paste is never cut without a word. A `text-sm tabular-nums` line under it appears for the last 1,000 characters ("320 characters left", `text-neutral-400`) and turns `text-rose-300` past the end ("1,240 characters over the limit") while Send is disabled. The function refuses a letter that's too long instead of trimming it.
+- The text is kept as a draft on every change. Opened again, the window says "Your unfinished letter is still here." under its title. Flowers, photo and song aren't part of the draft.
+
 ### Bouquet (flowers in a letter)
 
 A letter can carry a bouquet, like it carries a song. See `components/flowers/`.
@@ -468,12 +475,12 @@ Load what the view shows, nothing more, and never let a nice-to-have block the p
 ### How much to fetch
 
 - **Summary views fetch a small `limit`.** The dashboard tile asks for 1 letter and the letters desk for 6. A summary page never downloads a whole history "just in case"; it links to the collection instead.
-- **Collections page and lazy-load.** Never fetch an unbounded list. The letters collection loads 30, then 30 more as you scroll (below).
+- **Collections page and lazy-load.** Never fetch an unbounded list. The letters collection loads 12, then 12 more as you scroll (below).
 - **Deep links look locally first.** A notification's `highlightId` is looked up in what's already loaded, and only fetched on its own (`?id=`) when it isn't there.
 
 ### Lazy loading (infinite lists)
 
-- **Page size 30, newest first, cursor not offset.** Ask for the next page with `before` = the `created_at` of the oldest item on screen. An offset would skip or repeat items when something new arrives while you scroll.
+- **Small pages (12 for letters, which come whole and can run to 120,000 characters), newest first, cursor not offset.** Ask for the next page with `before` = the `created_at` of the oldest item on screen. An offset would skip or repeat items when something new arrives while you scroll.
 - **`hasMore` is `page.length === PAGE`.** At worst that costs one extra empty request at the very end, which is cheaper than a count query. When the endpoint already returns an exact `hasMore` (Q&A history reads `limit + 1` rows), use that instead.
 - **Trigger:** an `IntersectionObserver` on a sentinel after the list, `root: el.closest('main')` (the layout's `main` is the scroller, so a viewport root would be clipped by it) and `rootMargin: '0px 0px 600px 0px'`, so the next page arrives before the end is visible.
 - **Re-observe after every page.** The observer effect depends on the load function, which changes with the list, so it re-checks after each page and keeps filling a tall screen until it can scroll.
